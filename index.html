@@ -23991,7 +23991,7 @@ function jwActs(){
         jwPromoAdd(8); jwStat('stress',5);
         return {text:'시험에서 고배를 마셨다. 공적은 쌓였으니 다음을 노린다.', rows:[['승진 게이지','+8'],['스트레스','+5']]};
       }});
-    A.push({id:'bribe', name:'부당 청탁 (청렴도 분기점)', d:'업체 사장이 봉투를 밀어 넣습니다. 받을지 거절할지.',
+    A.push({id:'bribe', name:'부당 청탁 (청렴도 분기점)', d:'업체 사장이 봉투를 밀어 넣습니다. 받을지 거절할지.', cd:1,
       note:'거절: 청렴도·평판 상승 / 수락: 뒷돈 + 수사망 상승',
       pick:function(){ openBribeModal(); }});
     A.push({id:'bribe_no', hidden:true, name:'부당 청탁 거절', d:'봉투를 돌려보냅니다.',
@@ -24130,6 +24130,7 @@ function jwAct(id){
   var ok=!a.chance||Math.random()*100<ch;
   var res=a.go(ok)||{};
   jwMark(a.id);
+  if(String(a.id).indexOf('bribe_')===0) jwMark('bribe');
   var w=jw();
   w.log.unshift({t:S.turn,x:a.name+(a.chance?(ok?' 성공':' 실패'):'')});
   if(w.log.length>12) w.log.pop();
