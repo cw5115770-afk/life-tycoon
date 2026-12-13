@@ -1559,6 +1559,14 @@ main{flex:1 1 auto;padding:12px 12px calc(78px + env(safe-area-inset-bottom));mi
 }
 
 /* ===== V22 CSS END ===== */
+/* v23: 일반 직군 업무실 · 가족 선물 */
+.v23row{padding:8px 0;border-bottom:1px dashed var(--line)}
+.v23row:last-child{border-bottom:0}
+.v23hd{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:800;min-width:0}
+.v23hd .av{flex:0 0 auto;font-size:15px}
+.v23hd .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v23row .sb{font-size:10px;color:var(--muted);margin-top:2px;line-height:1.4}
+.v23row .btnrow{flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -1627,7 +1635,7 @@ main{flex:1 1 auto;padding:12px 12px calc(78px + env(safe-area-inset-bottom));mi
 'use strict';
 var HAS_DOM = (typeof document !== 'undefined' && !!document.getElementById);
 var KEY_AUTO='lt_save_auto', KEY_SLOT='lt_slot_', KEY_UI='lt_ui';
-var SAVE_VERSION=23;
+var SAVE_VERSION=24;
 var START_YEAR=2026;
 var AP_PER_TURN=3;
 var MAX_KIDS=3;
@@ -2021,7 +2029,8 @@ function newState(diff){
     dec:decDefault(), toto:totoDefault(), dark:darkDefault(),
     free:freeDefault(), org:orgDefault(), freeTypes:[],
     coin:coinDefault(), angel:angelDefault(), mega:megaDefault(), pol:polDefault(),
-    jet:jetDefault(), guard:guardDefault(), fam:famDefault(), dyn:dynDefault()
+    jet:jetDefault(), guard:guardDefault(), fam:famDefault(), dyn:dynDefault(),
+    jobwork:jwDefault(), gift:giftDefault()
   };
   var v8d=v8Default();
   for(var v8k in v8d){ if(Object.prototype.hasOwnProperty.call(v8d,v8k)) st[v8k]=v8d[v8k]; }
@@ -2149,6 +2158,9 @@ function normalize(o){
   s.fam=normalizeFam(o.fam);
   s.dyn=normalizeDyn(o.dyn);
   v22DynBackfill(s);
+  /* v23: 일반 직군 업무실 · 가족/지인 선물 */
+  s.jobwork=normalizeJobwork(o.jobwork);
+  s.gift=normalizeGift(o.gift);
   if(num(s.dark.jailUntil)>num(s.turn)) s.ap=0;
   s.v=SAVE_VERSION;
   return s;
@@ -3507,6 +3519,7 @@ function renderCareer(){
   h+=groupDashCard();
   h+=rankCard();
   h+=careerMainCard();
+  h+=jobOfficeCard();
   h+=v13CareerCards();
   h+=hrSeasonCard();
   h+=ipoCard();
@@ -3956,6 +3969,7 @@ function renderFamily(){
   var h='<div class="view">';
   h+=loveCard();
   if(isMarried()) h+=kidsCard();
+  h+=familyGiftCard();
   h+=successionCard();
   h+=vipCard();
   h+=famCard();
@@ -13179,6 +13193,7 @@ function phHome(){
   h+='<button class="ph-app" data-a="ph_open" data-id="me"><span class="ic">👤</span><span>내 스탯</span></button>';
   h+='<button class="ph-app" data-a="ph_open" data-id="msg"><span class="ic">💬'+(un?'<i class="ph-badge">'+(un>9?'9+':un)+'</i>':'')+'</span><span>메신저</span></button>';
   h+='<button class="ph-app" data-a="togo" data-id="family"><span class="ic">👪</span><span>가족</span></button>';
+  h+='<button class="ph-app" data-a="ph_open" data-id="contacts"><span class="ic">📇</span><span>연락처</span></button>';
   h+='<button class="ph-app" data-a="ph_open" data-id="bank"><span class="ic">🏦</span><span>은행·자산</span></button>';
   h+='<button class="ph-app" data-a="ph_open" data-id="estate"><span class="ic">🏢</span><span>부동산</span></button>';
   h+='<button class="ph-app" data-a="ph_open" data-id="news"><span class="ic">📰</span><span>뉴스</span></button>';
@@ -13228,6 +13243,8 @@ function phChat(id){
   var affLab=(t.kind==='spouse'&&isMarried())?'만족':'호감';
   var affVal=(t.kind==='spouse'&&S.love)?(isMarried()?num(S.love.spouseMood):num(S.love.affection)):num(t.aff);
   var h='<div class="ph-chathead"><button class="btn xs" data-a="ph_open" data-id="msg">‹ 목록</button><div class="ph-tinfo" style="text-align:center"><div class="ph-tname" style="justify-content:center">'+esc(t.name)+'</div><div class="ph-tlast" style="text-align:center">'+esc(t.rel)+' · '+affLab+' '+Math.round(affVal)+'</div></div><span style="width:44px"></span></div>';
+  var gk=v23GiftKeyForThread(id);
+  if(gk) h+='<div class="btnrow" style="margin:2px 0 4px"><button class="btn xs pri" data-a="gift_money_open" data-id="'+esc(gk)+'">💸 송금하기</button><button class="btn xs" data-a="gift_house_open" data-id="'+esc(gk)+'">🏠 집 선물</button></div>';
   h+='<div class="ph-chatlog" id="phChatLog">';
   if(!t.msgs.length) h+='<div class="chatsys">먼저 인사를 건네 보세요.</div>';
   t.msgs.forEach(function(m){
@@ -13349,7 +13366,7 @@ function phNews(){
 function openPhone(){
   if(!HAS_DOM) return;
   msgEnsure(); msgUnreadTotal();
-  var ph=['home','me','msg','chat','bank','estate','news','company','auction','vip','fx','honor','rank','ladder','dark'].indexOf(UI.ph)>=0?UI.ph:'home';
+  var ph=['home','me','msg','chat','bank','estate','news','company','auction','vip','fx','honor','rank','ladder','dark','contacts'].indexOf(UI.ph)>=0?UI.ph:'home';
   var body='<div class="phone"><div class="ph-screen">'+phStatus();
   if(ph==='msg') body+=phMsgList();
   else if(ph==='chat') body+=phChat(UI.msgId);
@@ -13359,6 +13376,7 @@ function openPhone(){
   else if(ph==='company') body+=phCompany();
   else if(ph==='auction') body+=phAuction();
   else if(ph==='vip') body+=phVip();
+  else if(ph==='contacts') body+=phContacts();
   else if(ph==='fx') body+=phFx();
   else if(ph==='honor') body+=phHonor();
   else if(ph==='rank') body+=phRank();
@@ -16036,6 +16054,7 @@ function kidAdultCard(k,i,h){
     h+='<div class="kv"><span class="k">직업 · 월 소득</span><span class="v">'+esc(k.job||'-')+' · '+won(k.income)+'</span></div>';
     if(num(k.seed)>0) h+='<div class="kv"><span class="k">자립 자금</span><span class="v mono">'+won(k.seed)+'</span></div>';
     else h+='<div class="kv"><span class="k">자립 자금</span><span class="v mut">지원 없이 자립</span></div>';
+    if(num(k.giftAsset)>0) h+='<div class="kv"><span class="k">받은 선물 자산</span><span class="v mono">'+won(k.giftAsset)+'</span></div>';
   }
   if(k.married){
     h+='<div class="mut" style="font-size:9.5px;margin-top:4px">배우자 '+esc(k.spouse)+(k.grandkids&&k.grandkids.length?' · 손주 '+k.grandkids.map(function(g){return esc(g.name)+'('+Math.floor(num(g.age))+'세)';}).join(', '):' · 손주 아직 없음')+'</div>';
@@ -23601,6 +23620,7 @@ function dynCard(){
   h+='<div class="v22dyn-kv"><span>역대 최고</span><b class="mono">'+v22Won(Math.max(num(d.peak),netWorth()))+'</b></div>';
   h+='<div class="v22dyn-kv"><span>직위</span><b>'+esc(v22DynTitle(S))+'</b></div>';
   h+='<div class="v22dyn-kv"><span>계열사</span><b>'+bizList().length+'곳</b></div>';
+  if(typeof giftState==='function'&&num(giftState().prestige)>0) h+='<div class="v22dyn-kv"><span>가문 위상</span><b>+'+Math.round(num(giftState().prestige))+'</b></div>';
   h+='<div class="v22dyn-ep mut">아직 쓰이지 않은 한 줄 평 · 더 큰 것을 남기면 바뀝니다.</div>';
   h+='</div></div>';
   h+='</div>';
@@ -23784,11 +23804,829 @@ function v22Act(a,id,q){
 
 /* ===== V22 END ===== */
 
+/* =====================================================================
+   V23 — 일반 직군 전용 업무실 · 가족/지인 선물(송금 · 집)
+   ===================================================================== */
+var V23={gk:''};
+var V23_OFFICE={
+  office:{title:'일반 직군 업무실', sub:'대기업 · 중견기업 · 일반 사무·전문 사원'},
+  pub:{title:'공직 업무실', sub:'공무원 · 민원·예산·승진'},
+  sales:{title:'영업 업무실', sub:'영업사원 · 견적·판매왕·거래처'},
+  tech:{title:'현장 업무실', sub:'기술·현장직 · 트러블슈팅·숙련'},
+  labor:{title:'물류 업무실', sub:'물류직 · 배차·안전·팀장'}
+};
+
+/* ---------------- 업무실 상태 ---------------- */
+function jwDefault(){
+  return {m:-1, grade:52, promo:0, integ:62, scrutiny:0, mastery:0, safety:55,
+    deals:0, wins:0, line:'', used:{}, log:[]};
+}
+function normalizeJobwork(v){
+  var d=jwDefault();
+  if(!v||typeof v!=='object') return d;
+  d.m=Math.round(num(v.m));
+  d.grade=clamp(num(v.grade),0,100);
+  d.promo=clamp(num(v.promo),0,100);
+  d.integ=clamp(num(v.integ),0,100);
+  d.scrutiny=clamp(num(v.scrutiny),0,100);
+  d.mastery=clamp(num(v.mastery),0,100);
+  d.safety=clamp(num(v.safety),0,100);
+  d.deals=clamp(Math.round(num(v.deals)),0,99);
+  d.wins=clamp(Math.round(num(v.wins)),0,999);
+  d.line=(v.line==='exec'||v.line==='skill')?v.line:'';
+  d.used={};
+  if(v.used&&typeof v.used==='object'){
+    Object.keys(v.used).slice(0,20).forEach(function(k){
+      d.used[String(k).slice(0,16)]=Math.round(num(v.used[k]));
+    });
+  }
+  d.log=Array.isArray(v.log)?v.log.slice(-12).map(function(x){
+    return {t:Math.round(num(x&&x.t)),x:String((x&&x.x)||'').slice(0,80)};
+  }):[];
+  return d;
+}
+function jw(){ if(!S) return jwDefault(); if(!S.jobwork||typeof S.jobwork!=='object') S.jobwork=jwDefault(); return S.jobwork; }
+function jwMonth(){
+  var w=jw(), m=globalMonth(S.turn);
+  if(Math.round(num(w.m))!==m){ w.m=m; w.deals=0; }
+  return w;
+}
+function jwGroup(){
+  var j=S&&S.job; if(!j) return '';
+  if(j.prof) return '';
+  if(j.kind==='pub') return 'pub';
+  if(j.kind==='sales') return 'sales';
+  if(j.kind==='tech') return 'tech';
+  if(j.kind==='labor') return 'labor';
+  if(j.kind==='corp'||j.kind==='pro') return 'office';
+  return '';
+}
+function jwAdd(k,v){ var w=jw(); w[k]=clamp(Math.round((num(w[k])+num(v))*10)/10,0,100); }
+function jwStat(k,v){
+  var amt=num(v); if(!amt) return;
+  if(k==='stress'&&amt>0) amt=Math.round(amt*num(D().stress)*10)/10;
+  S.stats[k]=clamp(Math.round((num(S.stats[k])+amt)*10)/10,0,100);
+}
+function jwPay(mult){ return Math.round(num(S.job&&S.job.base)*num(mult)); }
+function jwPromoAdd(n){
+  var w=jw(); w.promo=clamp(num(w.promo)+num(n),0,100);
+  if(S.career) S.career.promoPts=clamp(num(S.career.promoPts)+Math.max(1,Math.round(num(n)/10)),0,24);
+}
+function jwGradeCap(){
+  var j=S.job||{}; return j.kind==='pub'?4:(j.kind==='corp'?7:4);
+}
+function jwGradeUp(){
+  var j=S.job; if(!j) return false;
+  if(num(j.grade)>=jwGradeCap()) return false;
+  j.grade=num(j.grade)+1;
+  j.base=Math.round(num(j.base)*1.15);
+  if(S.career) S.career.promoPts=0;
+  return true;
+}
+function jwHas(id){ return Object.prototype.hasOwnProperty.call(jw().used||{},id); }
+function jwCoolLeft(a){
+  if(!a||!jwHas(a.id)) return 0;
+  var last=Math.round(num(jw().used[a.id])), now=globalMonth(S.turn);
+  var cd=Math.max(1,Math.round(num(a.cd)||1));
+  var d=cd-(now-last);
+  return d>0?d:0;
+}
+function jwMark(id){ jw().used[id]=globalMonth(S.turn); }
+
+/* ---------------- 직군별 업무 카드 ---------------- */
+function jwActs(){
+  var g=jwGroup(), w=jwMonth(), j=S.job||{};
+  var rep=num(S.stats.rep), know=num(S.stats.know), skill=num(S.stats.skill), charm=num(S.stats.charm);
+  var A=[];
+  if(g==='office'){
+    A.push({id:'proj', name:'핵심 프로젝트 발표', d:'임원 앞에서 성과를 직접 발표합니다.',
+      note:'성공 시 성과급 +기본급 80% · 고과 +7 · 승진 게이지 +12',
+      chance:function(){ return clamp(46+rep*0.30+know*0.15+num(jw().grade)*0.4,5,92); },
+      go:function(ok){
+        if(ok){
+          var amt=jwPay(0.8); cashMove('핵심 프로젝트 성과급',amt);
+          jwAdd('grade',7); jwPromoAdd(12); jwStat('rep',2); jwStat('stress',3);
+          return {text:'발표가 통했다. 임원들이 고개를 끄덕였고 성과급이 붙었다.', rows:[['성과급','+'+won(amt)],['고과','+7'],['승진 게이지','+12']]};
+        }
+        jwAdd('grade',-4); jwStat('stress',4); jwStat('rep',-1);
+        return {text:'질문 공세에 말이 꼬였다. 고과가 조금 깎였다.', rows:[['고과','-4'],['스트레스','+4']]};
+      }});
+    A.push({id:'line_exec', name:'임원 라인 타기', d:'결재선의 임원과 가까워집니다. 동료 눈에는 조금 밉습니다.',
+      note:'승진 게이지 +12 · 고과 +2 · 평판 +2 · 행복 -2',
+      go:function(){
+        jwPromoAdd(12); jwAdd('grade',2); jwStat('rep',2); jwStat('happy',-2); jwStat('stress',2); jw().line='exec';
+        return {text:'임원 라인에 이름을 올렸다. 대신 동료들의 시선이 조금 차가워졌다.', rows:[['승진 게이지','+12'],['평판','+2'],['행복','-2']]};
+      }});
+    A.push({id:'line_skill', name:'실력파 라인 서기', d:'성과로 말하는 사람들과 붙습니다.',
+      note:'고과 +6 · 평판 +3 · 승진 게이지 +4',
+      go:function(){
+        jwAdd('grade',6); jwStat('rep',3); jwPromoAdd(4); jw().line='skill';
+        return {text:'실력파 라인에 합류했다. 야근이 늘겠지만 배우는 게 많다.', rows:[['고과','+6'],['평판','+3'],['승진 게이지','+4']]};
+      }});
+    A.push({id:'dinner', name:'법인카드 회식', d:'팀을 먹이고 분위기를 만듭니다.',
+      note:'행복 +4 · 평판 +2 · 스트레스 -3 (소액 자기부담)',
+      cost:function(){ return Math.round(jwPay(0.03)); },
+      go:function(){
+        jwStat('happy',4); jwStat('rep',2); jwStat('stress',-3); jwAdd('grade',1);
+        return {text:'회식 자리에서 웃음이 터졌다. 팀 분위기가 한결 부드러워졌다.', rows:[['행복','+4'],['평판','+2'],['스트레스','-3']]};
+      }});
+    A.push({id:'overtime', name:'야근 · 특근', d:'주말까지 나가 일을 마무리합니다.',
+      note:'특근수당 +기본급 35% · 고과 +3 · 건강 -3',
+      go:function(){
+        var amt=jwPay(0.35); cashMove('야근·특근 수당',amt);
+        jwAdd('grade',3); jwStat('health',-3); jwStat('stress',3);
+        return {text:'불 꺼진 사무실에서 혼자 마무리했다. 특근수당이 붙었다.', rows:[['특근수당','+'+won(amt)],['건강','-3']]};
+      }});
+    A.push({id:'scout', name:'헤드헌터 스카우트 역협상', d:'들어온 이직 오퍼를 무기로 연봉을 올립니다.', cd:3,
+      note:'성공 시 연봉 +18% · 실패 시 오퍼 소멸',
+      chance:function(){ return clamp(44+rep*0.32+num(jw().grade)*0.25+(mbaDone()?8:0),5,92); },
+      go:function(ok){
+        if(ok){
+          var before=num(j.base); j.base=Math.round(before*1.18);
+          jwAdd('grade',4); jwPromoAdd(8); if(S.career) S.career.offers=[];
+          return {text:'다른 회사 오퍼를 내밀자 회사가 붙잡았다. 연봉이 올랐다.', rows:[['연봉','+18% ('+won(before)+' → '+won(j.base)+')'],['승진 게이지','+8']]};
+        }
+        if(S.career) S.career.offers=[]; jwStat('rep',-2); jwStat('stress',3);
+        return {text:'협상이 틀어졌다. 오퍼도, 인상도 없이 원점이다.', rows:[['오퍼','소멸'],['평판','-2']]};
+      }});
+    A.push({id:'eval', name:'승진 심사 청구', d:'쌓아 둔 고과와 게이지로 심사를 청구합니다.',
+      need:function(){ return num(jw().promo)>=100; }, why:'승진 게이지 100 필요',
+      note:'성공 시 직급 +1 · 기본급 +15% · 게이지 초기화',
+      chance:function(){ return clamp(30+num(jw().grade)*0.5+rep*0.2,5,95); },
+      go:function(ok){
+        if(ok){
+          var up=jwGradeUp(); jw().promo=0; jwAdd('grade',-10);
+          return {text:up?'승진 심사가 통과됐다. 새 직급표가 발급됐다.':'이미 최고 직급이다. 대신 특별 성과급이 나왔다.', rows:[['직급',up?gradeName(j):'유지'],['기본급',up?'+15%':'-'],['승진 게이지','0']]};
+        }
+        jw().promo=clamp(num(jw().promo)-30,0,100); jwStat('stress',5);
+        return {text:'심사에서 밀렸다. 다음 분기를 노려야 한다.', rows:[['승진 게이지','-30']]};
+      }});
+  } else if(g==='pub'){
+    A.push({id:'civil', name:'민원 · 감사 대응', d:'쏟아지는 민원과 감사 자료를 정리합니다.',
+      note:'평판 +3 · 고과 +6 · 청렴도 +2 · 스트레스 +3',
+      go:function(){
+        jwStat('rep',3); jwAdd('grade',6); jwAdd('integ',2); jwStat('stress',3);
+        return {text:'민원 열두 건을 하루 만에 정리했다. 과장이 고개를 끄덕였다.', rows:[['평판','+3'],['고과','+6'],['스트레스','+3']]};
+      }});
+    A.push({id:'policy', name:'예산 · 정책 기안', d:'내 이름으로 예산안과 정책을 올립니다.',
+      note:'성공 시 포상금 +기본급 15% · 승진 게이지 +12 · 지식 +2',
+      chance:function(){ return clamp(50+know*0.30+rep*0.20,5,92); },
+      go:function(ok){
+        if(ok){
+          var amt=jwPay(0.15); cashMove('정책 기안 포상금',amt);
+          jwPromoAdd(12); jwStat('know',2); jwStat('rep',3);
+          return {text:'기안이 통과됐다. 예산이 붙고 포상금도 나왔다.', rows:[['포상금','+'+won(amt)],['승진 게이지','+12']]};
+        }
+        jwStat('stress',4); jwAdd('grade',-2);
+        return {text:'예산 심의에서 반려됐다. 다음 회차에 다시 올린다.', rows:[['고과','-2'],['스트레스','+4']]};
+      }});
+    A.push({id:'exam', name:'승진 시험 · 공적 쌓기', d:'시험과 공적으로 직급을 올립니다.', cd:3,
+      note:'성공 시 직급 +1 · 기본급 +12% · 게이지 초기화',
+      chance:function(){ return clamp(28+know*0.45+num(jw().grade)*0.30,5,92); },
+      go:function(ok){
+        if(ok){
+          var up=jwGradeUp(); jw().promo=0; jwStat('rep',3);
+          return {text:up?'승진 시험에 붙었다. 새 직급을 달았다.':'이미 최고 직급이다. 공적으로 표창을 받았다.', rows:[['직급',up?gradeName(j):'유지'],['기본급',up?'+12%':'-']]};
+        }
+        jwPromoAdd(8); jwStat('stress',5);
+        return {text:'시험에서 고배를 마셨다. 공적은 쌓였으니 다음을 노린다.', rows:[['승진 게이지','+8'],['스트레스','+5']]};
+      }});
+    A.push({id:'bribe', name:'부당 청탁 (청렴도 분기점)', d:'업체 사장이 봉투를 밀어 넣습니다. 받을지 거절할지.',
+      note:'거절: 청렴도·평판 상승 / 수락: 뒷돈 + 수사망 상승',
+      pick:function(){ openBribeModal(); }});
+    A.push({id:'bribe_no', hidden:true, name:'부당 청탁 거절', d:'봉투를 돌려보냅니다.',
+      note:'청렴도 +8 · 평판 +5 · 승진 게이지 +6',
+      go:function(){
+        jwAdd('integ',8); jwStat('rep',5); jwPromoAdd(6);
+        return {text:'“이건 제가 받을 수 없습니다.” 봉투를 돌려보냈다. 소문은 금방 퍼졌다.', rows:[['청렴도','+8'],['평판','+5'],['승진 게이지','+6']]};
+      }});
+    A.push({id:'bribe_yes', hidden:true, name:'부당 청탁 수락', d:'봉투를 챙깁니다.',
+      note:'현금 +기본급 150% · 청렴도 -18 · 수사망 +25',
+      go:function(){
+        var amt=jwPay(1.5); cashMove('챙긴 봉투',amt);
+        jwAdd('integ',-18); jwAdd('scrutiny',25); jwStat('stress',2);
+        return {text:'봉투가 서류 사이로 들어왔다. 손이 떨렸지만 챙겼다.', rows:[['현금','+'+won(amt)],['청렴도','-18'],['수사망','+25']]};
+      }});
+    A.push({id:'welfare', name:'정근수당 · 복지 챙기기', d:'복지 포인트와 정근수당을 정리합니다.',
+      note:'현금 +기본급 10% · 행복 +4 · 건강 +2',
+      go:function(){
+        var amt=jwPay(0.10); cashMove('정근수당·복지 포인트',amt);
+        jwStat('happy',4); jwStat('health',2);
+        return {text:'밀린 복지 포인트와 정근수당을 챙겼다. 기분이 조금 나아졌다.', rows:[['현금','+'+won(amt)],['행복','+4']]};
+      }});
+  } else if(g==='sales'){
+    A.push({id:'quote', name:'고객 견적 · 마진 협상', d:'견적을 내고 마진을 조율합니다.',
+      note:'성공 시 인센티브 +기본급 60% · 계약 +1 · 평판 +2',
+      chance:function(){ return clamp(45+charm*0.25+rep*0.25,5,92); },
+      go:function(ok){
+        if(ok){
+          var amt=jwPay(0.6); cashMove('견적 성사 인센티브',amt);
+          jw().deals=Math.round(num(jw().deals)+1); jwStat('rep',2); jwPromoAdd(6);
+          return {text:'마진을 지키면서 계약서에 도장을 받았다.', rows:[['인센티브','+'+won(amt)],['이번 달 계약','+1건']]};
+        }
+        jwStat('stress',3); jwStat('rep',-1);
+        return {text:'경쟁사 견적에 밀렸다. 고객은 다른 곳으로 갔다.', rows:[['평판','-1'],['스트레스','+3']]};
+      }});
+    A.push({id:'king', name:'월간 판매왕 도전', d:'이번 달 실적을 걸고 1등을 노립니다.',
+      need:function(){ return Math.round(num(jw().deals))>=2; }, why:'이번 달 계약 2건 필요',
+      note:'성공 시 상금 +기본급 130% · 평판 +6 · 판매왕 +1회',
+      chance:function(){ return clamp(28+Math.round(num(jw().deals))*12+charm*0.20,5,92); },
+      go:function(ok){
+        if(ok){
+          var amt=jwPay(1.3); cashMove('월간 판매왕 상금',amt);
+          jwStat('rep',6); jwAdd('grade',6); jwPromoAdd(12); jw().wins=Math.round(num(jw().wins)+1);
+          return {text:'사내 게시판 맨 위에 내 이름이 걸렸다. 판매왕 등극.', rows:[['상금','+'+won(amt)],['평판','+6'],['판매왕','+1회']]};
+        }
+        jwStat('rep',-1); jwStat('stress',2);
+        return {text:'한 건 차이로 1등을 놓쳤다. 다음 달에 다시.', rows:[['평판','-1']]};
+      }});
+    A.push({id:'client', name:'거래처 관리 · 접대', d:'거래처를 직접 챙깁니다.',
+      note:'평판 +3 · 매력 +1 · 계약 +1 · 행복 +1',
+      cost:function(){ return Math.round(jwPay(0.12)); },
+      go:function(){
+        jwStat('rep',3); jwStat('charm',1); jw().deals=Math.round(num(jw().deals)+1); jwStat('happy',1); jwStat('stress',1);
+        return {text:'거래처 사장과 저녁을 먹었다. 다음 달 물량이 늘어난다.', rows:[['평판','+3'],['계약','+1건']]};
+      }});
+  } else if(g==='tech'){
+    A.push({id:'trouble', name:'설비 긴급 트러블슈팅', d:'멈춘 설비를 밤새 살립니다.',
+      note:'성공 시 수당 +기본급 55% · 숙련도 +8 · 평판 +3',
+      chance:function(){ return clamp(50+skill*0.40,5,92); },
+      go:function(ok){
+        if(ok){
+          var amt=jwPay(0.55); cashMove('긴급 복구 수당',amt);
+          jwAdd('mastery',8); jwStat('rep',3); jwPromoAdd(6);
+          return {text:'라인을 다시 돌렸다. 공장장이 직접 손을 잡았다.', rows:[['수당','+'+won(amt)],['숙련도','+8']]};
+        }
+        jwStat('health',-4); jwStat('stress',4);
+        return {text:'결국 부품을 갈아야 했다. 시간과 체력만 썼다.', rows:[['건강','-4'],['스트레스','+4']]};
+      }});
+    A.push({id:'hazard', name:'위험수당 특근', d:'고소·고열 현장에 들어가 특근합니다.',
+      note:'위험수당 +기본급 70% · 건강 -5 · 숙련도 +4',
+      go:function(){
+        var amt=jwPay(0.7); cashMove('위험수당 특근',amt);
+        jwStat('health',-5); jwStat('stress',4); jwAdd('mastery',4);
+        return {text:'방호복을 입고 여섯 시간. 통장에 위험수당이 찍혔다.', rows:[['위험수당','+'+won(amt)],['건강','-5']]};
+      }});
+    A.push({id:'mastery', name:'숙련도 마스터리 훈련', d:'장비를 뜯어보고 매뉴얼을 정리합니다.',
+      note:'기술 +2 · 숙련도 +10 · 스트레스 +1',
+      go:function(){
+        jwStat('skill',2); jwStat('know',1); jwAdd('mastery',10); jwStat('stress',1);
+        return {text:'매뉴얼을 새로 정리했다. 후배들이 먼저 찾아온다.', rows:[['기술','+2'],['숙련도','+10']]};
+      }});
+    A.push({id:'indep', name:'독립 · 스카우트 기회', d:'현장에서 이름이 알려졌습니다. 다음 길을 고릅니다.', cd:3,
+      need:function(){ return num(jw().mastery)>=60; }, why:'숙련도 60 필요',
+      note:'독립 창업 또는 스카우트 이직',
+      pick:function(){ openIndepModal(); }});
+  } else if(g==='labor'){
+    A.push({id:'night', name:'야간 · 피크 배차', d:'새벽 물량을 혼자 처리합니다.',
+      note:'배차 인센티브 +기본급 50% · 건강 -3',
+      go:function(){
+        var amt=jwPay(0.5); cashMove('야간·피크 배차 인센티브',amt);
+        jwStat('health',-3); jwStat('stress',4); jwAdd('mastery',2);
+        return {text:'새벽 세 시, 벨트 위 상자가 사라졌다. 인센티브가 붙었다.', rows:[['인센티브','+'+won(amt)],['건강','-3']]};
+      }});
+    A.push({id:'safety', name:'안전관리 · 점검', d:'안전 수칙과 장비를 점검합니다.',
+      note:'안전 점수 +10 · 평판 +2 · 승진 게이지 +5',
+      go:function(){
+        jwAdd('safety',10); jwStat('rep',2); jwPromoAdd(5);
+        var rows=[['안전 점수','+10'],['평판','+2']];
+        if(num(jw().safety)>=90){ var amt=jwPay(0.12); cashMove('무재해 수당',amt); rows.push(['무재해 수당','+'+won(amt)]); }
+        return {text:'위험 구간 세 곳을 고쳤다. 반장이 점검표에 사인했다.', rows:rows};
+      }});
+    A.push({id:'leader', name:'팀장 승격 도전', d:'안전 점수와 근속으로 팀장 자리를 노립니다.', cd:3,
+      need:function(){ return num(jw().safety)>=60; }, why:'안전 점수 60 필요',
+      note:'성공 시 직급 +1 · 기본급 +12% · 평판 +5',
+      chance:function(){ return clamp(25+num(jw().safety)*0.45+Math.min(20,num(S.stageTurn)/365*6),5,92); },
+      go:function(ok){
+        if(ok){
+          var up=jwGradeUp(); jwStat('rep',5); jwAdd('safety',-20); jwPromoAdd(10);
+          return {text:up?'팀장 자리를 받았다. 이제 사람을 맡는다.':'이미 반장이다. 팀장 대우를 받는다.', rows:[['직급',up?gradeName(j):'유지'],['평판','+5']]};
+        }
+        jwStat('stress',5); jwPromoAdd(6);
+        return {text:'다른 사람이 팀장이 됐다. 아직 시간이 있다.', rows:[['스트레스','+5'],['승진 게이지','+6']]};
+      }});
+  }
+  return A;
+}
+function jwFindAct(id){
+  var out=null; jwActs().forEach(function(a){ if(a.id===id) out=a; });
+  return out;
+}
+function jwActCost(a){ return typeof a.cost==='function'?Math.round(num(a.cost())):Math.round(num(a.cost)); }
+function jwAct(id){
+  if(S.stage!=='employee'||!S.job){ toast('직장인이 아닙니다','bad'); return; }
+  if(!jwGroup()) return;
+  var a=jwFindAct(id); if(!a) return;
+  var left=jwCoolLeft(a);
+  if(left>0){ toast('아직 '+left+'개월 남았습니다','bad'); return; }
+  if(a.need&&!a.need()){ toast(a.why||'조건이 부족합니다','bad'); return; }
+  if(a.pick){ a.pick(); return; }
+  var cost=jwActCost(a);
+  if(cost>0){
+    if(S.cash<cost){ toast('현금이 부족합니다 · '+won(cost)+' 필요','bad'); return; }
+    cashMove(a.name+' 비용',-cost);
+  }
+  var ch=a.chance?clamp(a.chance(),5,95):100;
+  var ok=!a.chance||Math.random()*100<ch;
+  var res=a.go(ok)||{};
+  jwMark(a.id);
+  var w=jw();
+  w.log.unshift({t:S.turn,x:a.name+(a.chance?(ok?' 성공':' 실패'):'')});
+  if(w.log.length>12) w.log.pop();
+  pushLog('업무실 · '+a.name+' — '+String(res.text||'').slice(0,80),ok?'':'');
+  save(true); render();
+  var body='<div style="font-size:12.5px;line-height:1.6">'+esc(res.text||'')+'</div>';
+  if(res.rows&&res.rows.length){
+    body+='<div class="v13plan-sum" style="margin-top:8px">'+res.rows.map(function(r){
+      return '<div class="r"><span>'+esc(r[0])+'</span><b>'+esc(r[1])+'</b></div>';
+    }).join('')+'</div>';
+  }
+  if(a.chance) body+='<div class="mut" style="font-size:10px;margin-top:6px">성공 확률 '+Math.round(ch)+'%</div>';
+  openModal(a.name,body,mbtn('확인','close','pri'));
+}
+
+/* ---------------- 업무실 화면 ---------------- */
+function jobOfficeCard(){
+  if(S.stage!=='employee'||!S.job) return '';
+  var g=jwGroup(); if(!g) return '';
+  jwMonth();
+  var w=jw(), meta=V23_OFFICE[g];
+  var n=jwActs().filter(function(a){ return !a.hidden; }).length;
+  var h='<div class="card v23office"><div class="card-h"><h3>🏢 '+esc(meta.title)+'</h3></div>';
+  h+='<div class="mut" style="font-size:10.5px;line-height:1.45;margin-bottom:4px">'+esc(meta.sub)+' · '+esc(gradeName(S.job))+' · 이번 달 업무 카드 '+n+'개</div>';
+  h+=v23Bar('고과',w.grade,'linear-gradient(90deg,#4d8df6,#6ee7a8)');
+  h+=v23Bar('승진 게이지',w.promo,'linear-gradient(90deg,var(--gold-2),var(--gold))');
+  if(g==='pub'){
+    h+=v23Bar('청렴도',w.integ,'linear-gradient(90deg,#7c9cff,#9be8d8)');
+    if(num(w.scrutiny)>0) h+=v23Bar('수사망',w.scrutiny,'linear-gradient(90deg,#f0a05a,#e4664c)');
+  } else if(g==='sales'){
+    h+='<div class="kv"><span class="k">이번 달 계약</span><span class="v mono">'+Math.round(w.deals)+'건 · 판매왕 '+Math.round(w.wins)+'회</span></div>';
+  } else if(g==='tech'){
+    h+=v23Bar('숙련도',w.mastery,'linear-gradient(90deg,#8b95a5,#e9b64d)');
+  } else if(g==='labor'){
+    h+=v23Bar('안전 점수',w.safety,'linear-gradient(90deg,#6ee7a8,#4d8df6)');
+  }
+  h+='<button class="btn pri full" data-a="jw_open" style="margin-top:8px">업무실 열기 · '+n+'가지</button>';
+  if(w.log&&w.log.length) h+='<div class="mut" style="font-size:10px;margin-top:5px">최근 · '+esc(w.log[0].x)+'</div>';
+  h+='</div>';
+  return h;
+}
+function v23Bar(label,v,color){
+  var p=clamp(num(v),0,100);
+  return '<div style="margin:4px 0"><div class="between" style="font-size:10.5px"><span style="color:var(--ink2);font-weight:700">'+esc(label)+'</span><span class="mono" style="font-weight:800">'+Math.round(p)+'</span></div><div class="v13bar"><b style="width:'+p+'%;'+(color?'background:'+color:'')+'"></b></div></div>';
+}
+function openJobOffice(){
+  var g=jwGroup(); if(!g) return;
+  var meta=V23_OFFICE[g]; jwMonth();
+  var w=jw();
+  var body='<div style="font-size:11.5px;color:var(--ink2);line-height:1.55;margin-bottom:6px">'+esc(meta.sub)+'<br>한 달에 한 번씩 쓸 수 있고, 일부는 분기 쿨다운이 있습니다. 현금 '+won(S.cash)+'.</div>';
+  body+='<div class="v13plan-sum" style="margin-bottom:8px">';
+  body+='<div class="r"><span>고과 / 승진 게이지</span><b>'+Math.round(w.grade)+' / '+Math.round(w.promo)+'</b></div>';
+  if(g==='pub') body+='<div class="r"><span>청렴도 / 수사망</span><b>'+Math.round(w.integ)+' / '+Math.round(w.scrutiny)+'</b></div>';
+  if(g==='sales') body+='<div class="r"><span>이번 달 계약 / 판매왕</span><b>'+Math.round(w.deals)+'건 / '+Math.round(w.wins)+'회</b></div>';
+  if(g==='tech') body+='<div class="r"><span>숙련도</span><b>'+Math.round(w.mastery)+'</b></div>';
+  if(g==='labor') body+='<div class="r"><span>안전 점수</span><b>'+Math.round(w.safety)+'</b></div>';
+  body+='</div>';
+  jwActs().forEach(function(a){
+    if(a.hidden) return;
+    var left=jwCoolLeft(a), need=a.need?a.need():true, cost=jwActCost(a);
+    var ok=!left&&need&&(!cost||S.cash>=cost);
+    var tag=left?(left+'개월 후'):(!need?(a.why||'조건'):(a.pick?'선택':(a.chance?'확률 '+Math.round(clamp(a.chance(),5,95))+'%':'가능')));
+    body+='<button class="choice" data-a="jw_act" data-id="'+esc(a.id)+'"'+(ok?'':' disabled')+'><span class="cn"><span>'+esc(a.name)+'</span><span class="tag '+(ok?'gold':'')+'">'+esc(tag)+'</span></span><span class="cd">'+esc(a.d)+' · '+esc(a.note)+(cost?' · 비용 '+won(cost):'')+'</span></button>';
+  });
+  openModal(meta.title,body,mbtn('닫기','close','pri'));
+}
+function openBribeModal(){
+  var amt=jwPay(1.5), w=jw();
+  var body='<div style="font-size:11.5px;line-height:1.6;margin-bottom:8px">업체 사장이 봉투를 밀어 넣습니다. “이번 감사만 잘 넘겨 주면…”<br><span class="mut">봉투 '+won(amt)+' · 청렴도 '+Math.round(w.integ)+' · 수사망 '+Math.round(w.scrutiny)+'</span></div>';
+  body+='<button class="choice" data-a="jw_act" data-id="bribe_no"><span class="cn"><span>정중히 거절한다</span><span class="tag gold">평판 ↑</span></span><span class="cd">청렴도 +8 · 평판 +5 · 승진 게이지 +6</span></button>';
+  body+='<button class="choice" data-a="jw_act" data-id="bribe_yes"><span class="cn"><span>봉투를 받는다</span><span class="tag neg">수사망 ↑</span></span><span class="cd">현금 +'+won(amt)+' · 청렴도 -18 · 수사망 +25 · 수사망 55 이상이면 감사에 걸립니다</span></button>';
+  openModal('부당 청탁',body,mbtn('닫기','close','pri'));
+}
+function openIndepModal(){
+  var body='<div style="font-size:11.5px;line-height:1.6;margin-bottom:8px">현장에서 이름이 알려졌습니다. 어느 길로 갈까요?<br><span class="mut">숙련도 '+Math.round(jw().mastery)+' · 보유 현금 '+won(S.cash)+'</span></div>';
+  body+='<button class="choice" data-a="jw_indep" data-id="biz"><span class="cn"><span>독립 창업</span><span class="tag gold">내 사업</span></span><span class="cd">내 이름으로 업종을 골라 가게를 엽니다. 자본금이 필요합니다.</span></button>';
+  body+='<button class="choice" data-a="jw_indep" data-id="scout"><span class="cn"><span>스카우트 오퍼 보기</span><span class="tag">이직</span></span><span class="cd">들어온 이직 제안을 확인하고 조건을 비교합니다.</span></button>';
+  openModal('독립 · 스카우트 기회',body,mbtn('닫기','close','pri'));
+}
+function jwIndepGo(kind){
+  if(jwCoolLeft({id:'indep',cd:3})>0){ toast('아직 기회를 쓸 수 없습니다','bad'); return; }
+  jwMark('indep');
+  closeModal();
+  if(kind==='biz'){ pushLog('현장에서 독립을 결심했다. 사업 준비를 시작한다.','gold'); openBizPick(); return; }
+  var offs=careerOffers();
+  if(!offs.length){ toast('지금은 오퍼가 없습니다','bad'); return; }
+  var body='<div style="font-size:11.5px;line-height:1.55;margin-bottom:6px">현장에서 온 스카우트 제안입니다. 옮기면 새 회사·새 직급으로 시작합니다.</div>';
+  offs.forEach(function(o){
+    body+='<button class="choice" data-a="hire" data-id="'+esc(o.id)+'"><span class="cn"><span>'+esc(o.title)+' · '+esc(o.company)+'</span><span class="mono pos" style="font-size:11px">+'+won(Math.round(num(o.base)/3))+'/월</span></span><span class="cd">'+esc(o.note)+' · 사이닝 '+won(num(o.signOn))+'</span></button>';
+  });
+  openModal('스카우트 오퍼',body,mbtn('닫기','close','pri'));
+}
+
+/* ---------------- 가문/가족 선물 상태 ---------------- */
+function giftDefault(){ return {to:{}, log:[], cash:0, homes:0, prestige:0, fcash:0}; }
+function normalizeGift(v){
+  var d=giftDefault();
+  if(!v||typeof v!=='object') return d;
+  d.cash=Math.max(0,Math.round(num(v.cash)));
+  d.homes=Math.max(0,Math.round(num(v.homes)));
+  d.prestige=Math.max(0,Math.round(num(v.prestige)));
+  d.fcash=Math.max(0,Math.round(num(v.fcash)));
+  if(v.to&&typeof v.to==='object'){
+    Object.keys(v.to).slice(0,40).forEach(function(k){
+      var r=v.to[k]; if(!r||typeof r!=='object') return;
+      d.to[String(k).slice(0,12)]={
+        cash:Math.max(0,Math.round(num(r.cash))), n:Math.max(0,Math.round(num(r.n))), t:Math.round(num(r.t)),
+        home:(r.home&&typeof r.home==='object')?{
+          pid:String(r.home.pid||'').slice(0,10), name:String(r.home.name||'').slice(0,16),
+          emoji:String(r.home.emoji||'🏠').slice(0,4), value:Math.max(0,Math.round(num(r.home.value))), t:Math.round(num(r.home.t))
+        }:null
+      };
+    });
+  }
+  d.log=Array.isArray(v.log)?v.log.slice(-30).map(function(x){
+    return {t:Math.round(num(x&&x.t)),k:String((x&&x.k)||'').slice(0,20),n:String((x&&x.n)||'').slice(0,12),
+      kind:String((x&&x.kind)||'cash').slice(0,6),amt:Math.round(num(x&&x.amt))};
+  }):[];
+  return d;
+}
+function giftState(){ if(!S) return giftDefault(); if(!S.gift||typeof S.gift!=='object') S.gift=giftDefault(); return S.gift; }
+function giftRec(key){
+  var g=giftState();
+  if(!g.to[key]||typeof g.to[key]!=='object') g.to[key]={cash:0,n:0,t:0,home:null};
+  return g.to[key];
+}
+function giftMembers(){
+  var out=[], par=S.par||{};
+  out.push({key:'dad', name:par.dad||'아버지', rel:'아버지', av:'👨', msg:'dad', type:'dad'});
+  out.push({key:'mom', name:par.mom||'어머니', rel:'어머니', av:'👩', msg:'mom', type:'mom'});
+  if(isMarried()&&spouse()) out.push({key:'spouse', name:spouse().name, rel:'배우자', av:'💗', msg:'spouse', type:'spouse'});
+  (S.kids||[]).forEach(function(k,i){
+    out.push({key:'kid'+i, name:k.name, rel:kidIsAdult(k)?'성인 자녀':'자녀',
+      av:(k.gender==='female'?'👧':'👦'), msg:'kid'+i, type:'kid', i:i, adult:kidIsAdult(k)});
+  });
+  (S.siblings||[]).forEach(function(nm,i){
+    out.push({key:'sib'+i, name:nm, rel:'형제·자매', av:'🧑', msg:'sib'+i, type:'sib'});
+  });
+  return out;
+}
+function giftMember(key){
+  var out=null; giftMembers().forEach(function(m){ if(m.key===key) out=m; });
+  return out;
+}
+function giftFriends(){
+  var out=[];
+  (S.vip||[]).forEach(function(v){
+    var d=v8VipDef(v.id); if(!d) return;
+    out.push({key:'vip_'+v.id, name:d.name, rel:d.role, av:d.av, int:Math.round(num(v.int)),
+      vip:v.id, msg:'vip_'+v.id, type:'vip', close:num(v.int)>=55});
+  });
+  return out;
+}
+function giftFriendMember(key){
+  if(String(key).indexOf('vip_')!==0) return null;
+  var out=null; giftFriends().forEach(function(m){ if(m.key===key) out=m; });
+  return out;
+}
+function v23GiftKeyForThread(tid){
+  var s=String(tid||''); if(!s) return '';
+  if(s.indexOf('vip_')===0) return s;
+  if(s==='dad'||s==='mom'||s==='spouse') return s;
+  if(/^kid\d+$/.test(s)) return s;
+  if(/^sib\d+$/.test(s)) return s;
+  return '';
+}
+var V23_REACT={
+  dad:['“이렇게까지 안 해도 되는데… 고맙다. 아껴 쓸게.”','“허리 좋은 의자 하나 사야겠다. 네가 컸구나.”','“평생 너희한테 받기만 했는데. 고맙다, 진짜.”'],
+  mom:['“엄마는 돈보다 네 얼굴 보는 게 좋은데. 그래도 고맙다.”','“맛있는 거 사 먹으라고 했는데… 엄마가 뭐 산다.”','“네가 이렇게 챙겨 주니 마음이 든든하다.”'],
+  spouse:['“우리 집에 이런 날도 오네. 고마워.”','“이번 주말엔 네가 먹고 싶은 거 먹자.”','“당신한테 받은 돈으로 애들 거 사 줄게.”'],
+  kid:['“우와, 진짜요? 감사합니다!”','“이걸로 갖고 싶던 거 살래요. 최고!”','“부모님이 제일이에요!”'],
+  adult:['“이렇게까지 주시면… 제가 더 잘할게요.”','“부모님 도움으로 한숨 돌렸어요. 고맙습니다.”','“제 사업에 보탤게요. 꼭 갚을게요.”'],
+  sib:['“형/누나가 이걸 다? 진짜 고맙다.”','“이거 받으면 나중에 두 배로 갚아야지.”','“연락도 없던 놈이… 고맙다.”'],
+  vip:['“이 정도면 우리 사이가 아니라 가족이지. 고맙게 받을게.”','“다음 딜은 내가 챙겨 드릴게요. 고맙습니다.”','“이런 사람이 진짜 인맥이지. 잘 받았습니다.”']
+};
+function v23React(m){
+  var pool=V23_REACT.sib;
+  if(m.type==='dad') pool=V23_REACT.dad;
+  else if(m.type==='mom') pool=V23_REACT.mom;
+  else if(m.type==='spouse') pool=V23_REACT.spouse;
+  else if(m.type==='kid') pool=m.adult?V23_REACT.adult:V23_REACT.kid;
+  else if(m.type==='vip') pool=V23_REACT.vip;
+  return pick(pool);
+}
+function giftTier(amt){
+  amt=Math.round(num(amt));
+  if(amt>=1000000000) return 4;
+  if(amt>=100000000) return 3;
+  if(amt>=10000000) return 2;
+  if(amt>=1000000) return 1;
+  return 0;
+}
+function giftHomeTier(value){
+  value=Math.round(num(value));
+  if(value>=5000000000) return 3;
+  if(value>=1200000000) return 2;
+  return 1;
+}
+function parseWonText(txt){
+  var s=String(txt===undefined||txt===null?'':txt).replace(/[,\s]/g,'').replace(/원/g,'');
+  if(!s) return 0;
+  if(!/[0-9]/.test(s)) return 0;
+  var total=0, found=false, re=/([0-9]+(?:\.[0-9]+)?)(억|천만|만|천)?/g, m;
+  while((m=re.exec(s))!==null){
+    var v=parseFloat(m[1]); if(!isFinite(v)) continue;
+    var u=m[2];
+    var mul=u==='억'?100000000:(u==='천만'?10000000:(u==='만'?10000:(u==='천'?1000:1)));
+    total+=v*mul; found=true;
+  }
+  if(!found) return 0;
+  return Math.round(total);
+}
+function giftAmtPreview(){
+  if(typeof document==='undefined'||!document.getElementById) return;
+  var el=document.getElementById('giftAmt'); if(!el) return;
+  var pv=document.getElementById('giftPrev'); if(!pv) return;
+  var amt=parseWonText(el.value);
+  if(!(amt>0)){ pv.innerHTML='금액을 입력하세요 · 예: 500만, 1억, 3000000'; pv.style.color='var(--muted)'; return; }
+  pv.style.color=amt>S.cash?'var(--neg)':'var(--ink)';
+  pv.innerHTML='= <b>'+wonFull(amt)+'</b>'+(amt>S.cash?' · 현금 부족':' · 송금 후 '+won(S.cash-amt));
+}
+function giftAddChip(key,amt){
+  if(typeof document==='undefined'||!document.getElementById) return;
+  var el=document.getElementById('giftAmt'); if(!el) return;
+  var add=Math.round(Number(String(amt).replace(/[^0-9.]/g,''))||0);
+  if(!(add>0)) return;
+  var cur=parseWonText(el.value);
+  var next=Math.max(0,cur+add);
+  el.value=next?String(next):'';
+  giftAmtPreview();
+}
+function giftResult(title,name,line,rows){
+  var body='<div style="text-align:center;font-size:30px;margin:2px 0 4px">🎁</div>';
+  body+='<div style="font-size:12.5px;line-height:1.6;background:var(--gold-soft);border-radius:12px;padding:9px 10px">'+esc(name)+' · '+esc(line)+'</div>';
+  if(rows&&rows.length){
+    body+='<div class="v13plan-sum" style="margin-top:8px">'+rows.map(function(r){
+      return '<div class="r"><span>'+esc(r[0])+'</span><b>'+esc(r[1])+'</b></div>';
+    }).join('')+'</div>';
+  }
+  body+='<div class="mut" style="font-size:10px;margin-top:6px;text-align:center">답장이 메신저에 도착했습니다.</div>';
+  openModal(title,body,mbtn('확인','close','pri'));
+}
+function openGiftMoney(key){
+  var isF=String(key).indexOf('vip_')===0;
+  var m=isF?giftFriendMember(key):giftMember(key);
+  if(!m){ toast('대상을 찾을 수 없습니다','bad'); return; }
+  V23.gk=key;
+  var r=giftRec(key);
+  var body='<div style="font-size:11.5px;line-height:1.55;margin-bottom:6px">'+m.av+' <b>'+esc(m.name)+'</b> <span class="tag">'+esc(m.rel)+'</span><br>보유 현금 <b class="mono">'+won(S.cash)+'</b>'+(num(r.cash)?' · 지금까지 '+won(r.cash):'')+'</div>';
+  body+='<div class="btnrow" style="gap:5px">';
+  [[1000000,'+100만'],[10000000,'+1,000만'],[100000000,'+1억'],[1000000000,'+10억']].forEach(function(x){
+    body+='<button class="btn xs" data-a="gift_add" data-id="'+esc(key)+'" data-q="'+x[0]+'">'+x[1]+'</button>';
+  });
+  body+='</div>';
+  body+='<div class="chatinput" style="margin-top:8px"><input id="giftAmt" inputmode="text" placeholder="직접 입력 · 500만 / 1억 / 3000000" autocomplete="off" maxlength="20"></div>';
+  body+='<div id="giftPrev" class="mut" style="font-size:10.5px;margin-top:4px">금액을 입력하세요 · 예: 500만, 1억, 3000000</div>';
+  if(isF) body+='<div class="mut" style="font-size:10px;margin-top:4px;line-height:1.45">보낸 돈은 친밀도와 인맥 평판으로 돌아옵니다. 감사 답장이 메신저에 도착합니다.</div>';
+  body+='<button class="btn pri full" data-a="gift_money_go" data-id="'+esc(key)+'" style="margin-top:8px">💸 송금하기</button>';
+  openModal('송금 · '+m.name,body,mbtn('닫기','close',''));
+}
+function giftMoneyGo(key,amtArg){
+  var amt;
+  if(amtArg===undefined){
+    var el=(typeof document!=='undefined'&&document.getElementById)?document.getElementById('giftAmt'):null;
+    amt=parseWonText(el?el.value:'');
+  } else amt=Math.round(num(amtArg));
+  if(!(amt>0)){ toast('보낼 금액을 입력하세요','bad'); return false; }
+  if(amt>S.cash){ toast('현금이 부족합니다 · 최대 '+won(S.cash),'bad'); return false; }
+  if(String(key).indexOf('vip_')===0) return giftFriendMoney(key,amt);
+  var m=giftMember(key); if(!m){ toast('대상자를 찾을 수 없습니다','bad'); return false; }
+  var g=giftState(), r=giftRec(key);
+  cashMove('가족 송금 · '+m.name,-amt);
+  r.cash=Math.round(num(r.cash)+amt); r.n=Math.round(num(r.n)+1); r.t=S.turn;
+  g.cash=Math.round(num(g.cash)+amt);
+  var tier=giftTier(amt), rows=[['보낸 금액','-'+won(amt)],['현금 잔액',won(S.cash)]];
+  if(m.type==='spouse'&&S.love){
+    S.love.spouseMood=clamp(num(S.love.spouseMood)+(4+tier*3),0,100);
+    S.stats.happy=clamp(num(S.stats.happy)+(2+tier),0,100);
+    rows.push(['배우자 만족도','+'+(4+tier*3)]);
+  } else if(m.type==='kid'){
+    var k=S.kids[m.i];
+    if(k){
+      k.happy=clamp(num(k.happy)+(5+tier*3),0,100);
+      if(kidIsAdult(k)){
+        k.giftAsset=Math.round(num(k.giftAsset)+amt);
+        k.seed=Math.round(num(k.seed)+amt);
+        rows.push(['자녀 보유 자산','+'+won(amt)]);
+      } else rows.push(['자녀 행복','+'+(5+tier*3)]);
+    }
+    S.stats.happy=clamp(num(S.stats.happy)+(2+tier),0,100);
+  } else if(m.type==='dad'||m.type==='mom'){
+    S.stats.happy=clamp(num(S.stats.happy)+(2+tier),0,100);
+    if(tier>=2) S.stats.rep=clamp(num(S.stats.rep)+1,0,100);
+    rows.push(['행복','+'+(2+tier)]);
+  } else {
+    S.stats.happy=clamp(num(S.stats.happy)+1,0,100);
+    S.stats.rep=clamp(num(S.stats.rep)+1,0,100);
+    rows.push(['평판','+1']);
+  }
+  g.log.unshift({t:S.turn,k:key,n:m.name,kind:'cash',amt:amt});
+  if(g.log.length>30) g.log.pop();
+  var line=v23React(m);
+  if(m.msg) msgSay(m.msg,m.name,line,null);
+  pushLog('💸 '+m.name+'에게 '+won(amt)+'을(를) 송금했다.','gold');
+  tlAdd(S,'family','💸',m.name+'에게 '+won(amt)+' 송금','가족끼리 서로 챙겼다.');
+  closeModal(); save(true); render();
+  giftResult('송금 완료',m.name,line,rows);
+  return true;
+}
+function giftFriendMoney(key,amt){
+  var id=String(key).slice(4), v=null;
+  (S.vip||[]).forEach(function(x){ if(x.id===id) v=x; });
+  var d=v8VipDef(id);
+  if(!v||!d){ toast('대상을 찾을 수 없습니다','bad'); return false; }
+  var g=giftState(), r=giftRec(key);
+  var before=Math.round(num(v.int));
+  cashMove('지인 송금 · '+d.name,-amt);
+  r.cash=Math.round(num(r.cash)+amt); r.n=Math.round(num(r.n)+1); r.t=S.turn;
+  g.fcash=Math.round(num(g.fcash)+amt);
+  var tier=giftTier(amt);
+  vipAdd(id,3+tier*3);
+  S.stats.rep=clamp(num(S.stats.rep)+(tier>=2?2:1),0,100);
+  g.log.unshift({t:S.turn,k:key,n:d.name,kind:'cash',amt:amt});
+  if(g.log.length>30) g.log.pop();
+  var line=v23React({type:'vip'});
+  msgSay('vip_'+id,d.name,line,null);
+  pushLog('💸 '+d.name+'('+d.role+')에게 '+won(amt)+'을(를) 보냈다. 친밀도 '+before+' → '+Math.round(num(v.int))+'.','gold');
+  tlAdd(S,'people','💸',d.name+'에게 '+won(amt)+' 송금','인맥이 두터워졌다.');
+  closeModal(); save(true); render();
+  giftResult('지인 송금 완료',d.name,line,[['보낸 금액','-'+won(amt)],['친밀도',before+' → '+Math.round(num(v.int))],['평판','+'+((tier>=2)?2:1)]]);
+  return true;
+}
+function openGiftHouse(key){
+  var isF=String(key).indexOf('vip_')===0;
+  var m=isF?giftFriendMember(key):giftMember(key);
+  if(!m){ toast('대상을 찾을 수 없습니다','bad'); return; }
+  var body='<div style="font-size:11.5px;line-height:1.55;margin-bottom:6px">'+m.av+' <b>'+esc(m.name)+'</b>에게 집을 선물합니다. 명의가 넘어가면 내 자산에서 빠지고, 그 사람의 거주지가 됩니다.<br><span class="mut">보유 현금 '+won(S.cash)+' · 보유 부동산 '+(S.props||[]).length+'채</span></div>';
+  body+='<div style="font-size:11px;font-weight:800;color:var(--ink2);margin:8px 0 3px">내 부동산에서 명의 이전</div>';
+  if(!(S.props||[]).length) body+='<div class="mut" style="font-size:10.5px">이전할 부동산이 없습니다. 아래에서 바로 매입해 선물할 수 있습니다.</div>';
+  (S.props||[]).forEach(function(p,i){
+    var d=propDef(p.pid);
+    body+='<button class="choice" data-a="gift_house_go" data-id="'+esc(key)+'" data-q="prop:'+i+'"><span class="cn"><span>'+esc(d.emoji+' '+d.name)+'</span><span class="tag">'+won(p.value)+'</span></span><span class="cd">시세 '+won(p.value)+' · 월세 '+won(p.rent)+' (이전하면 임대 수익은 사라집니다)</span></button>';
+  });
+  body+='<div style="font-size:11px;font-weight:800;color:var(--ink2);margin:10px 0 3px">매입해서 바로 선물</div>';
+  PROPS.forEach(function(d){
+    var price=propBuyPrice(d.price), ok=S.cash>=price;
+    body+='<button class="choice" data-a="gift_house_go" data-id="'+esc(key)+'" data-q="buy:'+d.id+'"'+(ok?'':' disabled')+'><span class="cn"><span>'+esc(d.emoji+' '+d.name)+'</span><span class="tag '+(ok?'gold':'')+'">'+won(price)+'</span></span><span class="cd">'+esc(d.note)+(ok?'':' · 현금 부족')+'</span></button>';
+  });
+  openModal('집 선물 · '+m.name,body,mbtn('닫기','close','pri'));
+}
+function giftHouseGo(key,code){
+  var isF=String(key).indexOf('vip_')===0;
+  var m=isF?giftFriendMember(key):giftMember(key);
+  if(!m){ toast('대상을 찾을 수 없습니다','bad'); return false; }
+  var d=null, value=0;
+  if(String(code).indexOf('prop:')===0){
+    var i=parseInt(String(code).slice(5),10);
+    var p=(S.props||[])[i];
+    if(!p){ toast('부동산을 찾을 수 없습니다','bad'); return false; }
+    d=propDef(p.pid); value=Math.round(num(p.value));
+    S.props.splice(i,1);
+  } else if(String(code).indexOf('buy:')===0){
+    var pid=String(code).slice(4); d=propDef(pid);
+    var price=propBuyPrice(d.price);
+    if(S.cash<price){ toast('현금이 부족합니다 · '+won(price)+' 필요','bad'); return false; }
+    cashMove('부동산 매입 · '+d.name+' (선물)',-price);
+    value=Math.round(num(d.price));
+  }
+  if(!d){ toast('선물할 집을 고르세요','bad'); return false; }
+  var g=giftState(), r=giftRec(key);
+  var t=giftHomeTier(value);
+  r.home={pid:d.id,name:d.name,emoji:d.emoji,value:value,t:S.turn};
+  g.homes=Math.round(num(g.homes)+1);
+  g.prestige=Math.round(num(g.prestige)+t);
+  var rows=[['선물',d.emoji+' '+d.name+' ('+won(value)+')'],['가문 위상','+'+t]];
+  if(m.type==='spouse'&&S.love){
+    S.love.spouseMood=clamp(num(S.love.spouseMood)+6*t,0,100);
+    rows.push(['배우자 만족도','+'+(6*t)]);
+  } else if(m.type==='kid'){
+    var k=S.kids[m.i];
+    if(k){
+      k.happy=clamp(num(k.happy)+8*t,0,100);
+      if(kidIsAdult(k)) k.giftAsset=Math.round(num(k.giftAsset)+value);
+      rows.push(['자녀 행복','+'+(8*t)]);
+    }
+  } else if(m.type==='vip'){
+    vipAdd(m.vip,8+t*4);
+    rows.push(['친밀도','+'+(8+t*4)]);
+  }
+  S.stats.happy=clamp(num(S.stats.happy)+(3+t*2),0,100);
+  S.stats.health=clamp(num(S.stats.health)+(1+t),0,100);
+  S.stats.rep=clamp(num(S.stats.rep)+(1+t),0,100);
+  rows.push(['행복','+'+(3+t*2)]);
+  rows.push(['건강','+'+(1+t)]);
+  rows.push(['평판','+'+(1+t)]);
+  g.log.unshift({t:S.turn,k:key,n:m.name,kind:'home',amt:value});
+  if(g.log.length>30) g.log.pop();
+  var line=isF?'“집을… 진짜요? 이건 잊지 않겠습니다.”':v23React(m);
+  if(m.msg) msgSay(m.msg,m.name,line,null);
+  pushLog('🏠 '+m.name+'에게 '+d.name+'을(를) 선물했다. 가문 위상 +'+t+'.','gold');
+  tlAdd(S,'family','🏠',m.name+'에게 '+d.name+' 선물',won(value)+' 상당 · 이제 '+d.name+'에 거주한다');
+  closeModal(); save(true); render();
+  giftResult('집 선물 완료',m.name,line,rows);
+  return true;
+}
+
+/* ---------------- 가족 탭 카드 · 폰 연락처 ---------------- */
+function familyGiftCard(){
+  var g=giftState(), fam=giftMembers();
+  var h='<div class="card v23gift"><div class="card-h"><h3>🎁 가족에게 선물</h3><span class="sub">누적 '+won(g.cash)+' · 집 '+Math.round(g.homes)+'채</span></div>';
+  h+='<div class="mut" style="font-size:10.5px;line-height:1.5;margin-bottom:4px">현금은 얼마든 보낼 수 있고, 집은 명의 이전이나 즉시 매입으로 선물합니다. 선물한 집은 매달 가족 행복·건강과 가문 위상에 보탬이 됩니다.</div>';
+  if(num(g.prestige)>0) h+='<div class="tag gold" style="margin:3px 0 5px;display:inline-flex">🏛️ 가문 위상 +'+Math.round(g.prestige)+'</div>';
+  fam.forEach(function(m){
+    var r=giftRec(m.key);
+    h+='<div class="v23row"><div class="v23hd"><span class="av">'+m.av+'</span><span class="nm">'+esc(m.name)+' <span class="tag">'+esc(m.rel)+'</span>'+(r.home?' <span class="tag gold">🏠 '+esc(r.home.name)+' 거주</span>':'')+'</span></div>';
+    h+='<div class="sb">'+(num(r.cash)?('누적 송금 '+won(r.cash)+(num(r.n)?' · '+Math.round(num(r.n))+'회':'')):'아직 보낸 적 없음')+(r.home?' · '+won(r.home.value)+' 상당 집':'')+'</div>';
+    h+='<div class="btnrow" style="margin-top:5px"><button class="btn xs pri" data-a="gift_money_open" data-id="'+esc(m.key)+'">💸 송금하기</button><button class="btn xs" data-a="gift_house_open" data-id="'+esc(m.key)+'">🏠 집 선물</button></div></div>';
+  });
+  h+='<div class="mut" style="font-size:9.5px;line-height:1.5;margin-top:6px">친구·지인에게도 보낼 수 있습니다 · 내 폰 → 📇 연락처</div>';
+  h+='</div>';
+  return h;
+}
+function phContacts(){
+  var h='<div class="ph-title">연락처</div>';
+  var fam=giftMembers(), fri=giftFriends(), g=giftState();
+  h+='<div class="ph-sec" style="border-top:0;margin-top:2px"><span>가족</span><span>'+fam.length+'명</span></div>';
+  fam.forEach(function(m){
+    var r=giftRec(m.key);
+    h+='<div class="ph-row"><span>'+m.av+' '+esc(m.name)+'<span style="display:block;font-size:9px;color:#6b7688">'+esc(m.rel)+(r.home?' · 🏠 '+esc(r.home.name)+' 거주':'')+(num(r.cash)?' · '+won(r.cash):'')+'</span></span><span class="r"><button class="btn xs pri" data-a="gift_money_open" data-id="'+esc(m.key)+'">💸 송금</button> <button class="btn xs" data-a="gift_house_open" data-id="'+esc(m.key)+'">🏠 집</button></span></div>';
+  });
+  h+='<div class="ph-sec"><span>친구 · 지인</span><span>'+fri.length+'명</span></div>';
+  fri.forEach(function(m){
+    var r=giftRec(m.key);
+    h+='<div class="ph-row"><span>'+m.av+' '+esc(m.name)+'<span style="display:block;font-size:9px;color:#6b7688">'+esc(m.rel)+' · 친밀 '+m.int+'</span></span><span class="r"><button class="btn xs pri" data-a="gift_money_open" data-id="'+esc(m.key)+'">💸 송금</button> <button class="btn xs" data-a="gift_house_open" data-id="'+esc(m.key)+'"'+(m.close||num(r.cash)>0?'':' disabled')+'>🏠 집</button></span></div>';
+  });
+  h+='<div class="ph-sec"><span>최근 선물</span><span>'+g.log.length+'건</span></div>';
+  if(!g.log.length) h+='<div class="ph-row" style="color:#6b7688">아직 보낸 선물이 없습니다.</div>';
+  g.log.slice(0,6).forEach(function(x){
+    h+='<div class="ph-row"><span>'+(x.kind==='home'?'🏠':'💸')+' '+esc(x.n)+'<span style="display:block;font-size:9px;color:#6b7688">'+esc(dateShort(num(x.t)))+'</span></span><span class="r">'+won(x.amt)+'</span></div>';
+  });
+  h+='<div class="mut" style="font-size:9px;color:#6b7688;margin-top:6px;line-height:1.45">송금은 즉시 도착하고 답장이 메신저에 남습니다. 집 선물은 가까운 지인부터 열립니다.</div>';
+  return h;
+}
+
+/* ---------------- 일일 훅 ---------------- */
+function v23Day(rep,addIn,addOut,dom,dim,dt){
+  var g=jwGroup();
+  if(g&&S.stage==='employee'&&S.job){
+    jwMonth();
+    if(dom===dim){
+      var w=jw(), usedThisMonth=false;
+      Object.keys(w.used||{}).forEach(function(k){ if(Math.round(num(w.used[k]))===globalMonth(S.turn)) usedThisMonth=true; });
+      if(g==='pub'){
+        if(num(w.scrutiny)>=55&&Math.random()<(num(w.scrutiny)-40)/120){
+          var fine=Math.min(Math.round(jwPay(1.5)),Math.max(0,Math.round(num(S.cash))));
+          if(fine>0) addOut('감사 지적 · 반환금',fine);
+          w.scrutiny=clamp(num(w.scrutiny)-35,0,100);
+          jwAdd('integ',10); jwAdd('grade',-8); jwStat('rep',-8);
+          pushLog('🕵️ 감사에서 부당 청탁이 걸렸다. 반환금 '+won(fine)+'과 함께 평판이 깎였다.','bad');
+        } else if(num(w.scrutiny)>0){ w.scrutiny=clamp(num(w.scrutiny)-4,0,100); }
+      }
+      if(!usedThisMonth&&num(w.grade)>0) jwAdd('grade',-2);
+    }
+  }
+  if(dom===dim){
+    var gf=giftState();
+    var homes=Math.round(num(gf.homes));
+    if(homes>0){
+      S.stats.happy=clamp(num(S.stats.happy)+Math.min(4,homes),0,100);
+      S.stats.health=clamp(num(S.stats.health)+Math.min(2,Math.round(homes/2)),0,100);
+      if(Math.random()<0.4) S.stats.rep=clamp(num(S.stats.rep)+1,0,100);
+    }
+  }
+}
+
+/* ---------------- 액션 라우팅 ---------------- */
+function v23Act(a,id,q){
+  switch(a){
+    case 'jw_open': openJobOffice(); return true;
+    case 'jw_act': jwAct(id); return true;
+    case 'jw_indep': jwIndepGo(id); return true;
+    case 'gift_money_open': openGiftMoney(id); return true;
+    case 'gift_house_open': openGiftHouse(id); return true;
+    case 'gift_add': giftAddChip(id,q); return true;
+    case 'gift_money_go': giftMoneyGo(id); return true;
+    case 'gift_house_go': giftHouseGo(id,q); return true;
+  }
+  return false;
+}
+/* ===== V23 END ===== */
+
 /* ================= events wiring ================= */
 function handle(el){
   var a=el.getAttribute('data-a'); if(!a) return;
   var id=el.getAttribute('data-id')||el.getAttribute('data-tab')||'';
   var q=el.getAttribute('data-q')||'';
+  if(typeof v23Act==='function'&&v23Act(a,id,q)) return;
   if(typeof v22Act==='function'&&v22Act(a,id,q)) return;
   var st=storeSel();
   switch(a){
@@ -23983,7 +24821,7 @@ function handle(el){
     case 'v21_bonus_go': v21BonusGo(id); return;
     /* ---- v7 ---- */
     case 'ph_home': UI.ph='home'; openPhone(); return;
-    case 'ph_open': UI.ph=(['me','msg','bank','estate','news','company','auction','vip','fx','honor','rank','ladder','dark'].indexOf(id)>=0?id:'home'); if(id==='msg') msgEnsure(); if(id==='ladder') UI.lad=null; openPhone(); return;
+    case 'ph_open': UI.ph=(['me','msg','bank','estate','news','company','auction','vip','fx','honor','rank','ladder','dark','contacts'].indexOf(id)>=0?id:'home'); if(id==='msg') msgEnsure(); if(id==='ladder') UI.lad=null; openPhone(); return;
     /* ---- v19: 인생 결정 · 사다리 토토 · 뒷세계 ---- */
     case 'dec_open': decOpen(id); return;
     case 'dec': decAct(id,q); return;
@@ -24202,6 +25040,7 @@ function bind(){
     if(e.key==='Escape'&&modalOpen) closeModal();
     if(e.key==='Enter'&&e.target&&e.target.id==='chatInput'){ e.preventDefault(); chatSendFromDom(); }
     if(e.key==='Enter'&&e.target&&e.target.id==='msgInput'){ e.preventDefault(); msgSendDom(); }
+    if(e.key==='Enter'&&e.target&&e.target.id==='giftAmt'){ e.preventDefault(); giftMoneyGo(V23.gk); }
     if(e.key==='Enter'&&e.target&&e.target.id==='grpInput'){ e.preventDefault(); var gb=document.querySelector('[data-a="grp_save"]'); if(gb) handle(gb); }
   });
   document.addEventListener('input',function(e){
@@ -24209,6 +25048,7 @@ function bind(){
     if(el&&el.id==='grpInput'){ GRP_EDIT=el.value; return; }
     if(el&&el.id==='chatInput'){ CHAT.draft=el.value; return; }
     if(el&&el.id==='msgInput'){ MSG.draft=el.value; return; }
+    if(el&&el.id==='giftAmt'){ giftAmtPreview(); return; }
     if(el&&el.id==='hrAmt'){ if(HR.form) HR.form.amt=el.value; return; }
     if(el&&el.id==='v22Range'){ coinRangeInput(el.value,el.getAttribute('data-id')); return; }
     if(el&&el.getAttribute&&el.getAttribute('data-r')==='wage'&&INV&&INV.idx!==null){
@@ -24233,6 +25073,7 @@ function boot(){
     S=st;
     if(pv>0&&pv<SAVE_VERSION){
       pushLog('🎚 난이도 업데이트 — 🟢 이지 · 🟡 노말 · 🔴 하드 3단계가 생겼습니다. 지금 회차는 이지(기존 밸런스 그대로)로 이어집니다.','gold');
+      if(pv<24) pushLog('💼 v23 업데이트 — 진로·사업 탭에 직군별 「업무실」이 생겼습니다. 대기업·중견은 프로젝트 발표·라인 타기·스카우트 역협상·법인카드 회식·승진 심사, 공무원은 민원·예산 기안·승진 시험·부당 청탁(청렴도/수사망), 영업은 견적 협상·판매왕·거래처, 기술직은 트러블슈팅·위험수당·숙련, 물류는 야간 배차·안전·팀장 도전까지. 가족 탭과 폰 연락처에서는 가족·친구·지인에게 💸 송금과 🏠 집 선물을 자유롭게 할 수 있습니다.','gold');
       if(pv<23) pushLog('🕶️ v22.1 업데이트 — 암흑가 입문 때 4대 조직(🐯백호파·🐎철마회·🐉청룡회·⚓남항연합) 중 하나를 골라 말단으로 들어갑니다. 고등학교 일탈(🚬담배·🍺술·🤜밤거리)로 뒷골목 평판을 쌓으면 조직에서 스카웃 제의가 오고, 지부장이면 분파 독립·부두목이면 보스 승계까지 노릴 수 있습니다. 진로·사업 탭에 「🕶️ 어둠 사업」 칸도 생겼습니다.','gold');
       if(pv<22) pushLog('🚀 v22 업데이트 — 정·재계 메가 프로젝트(입찰·공정률·준공), 🪙 코인·🚀 엔젤 투자, ✈️ 전용기·해외 별장·블랙카드, 🛡️ 경호실, 🎉 가족 이벤트와 🏛️ 가문 족보, 그리고 조직도·라이벌 흡수가 열렸습니다.','gold');
       if(pv<21) pushLog('🕶️ v21 업데이트 — 🔓 자유 트랙, ✨ 내 맘대로 창업, 만 20세 가업승계, 암흑가 조직(세력·구역·세탁·경찰 매수)이 열렸습니다. 진로·사업 탭에서 확인하세요.','gold');
@@ -24438,7 +25279,12 @@ if(typeof globalThis!=='undefined'){
     darkRaidSellAndBribe:darkRaidSellAndBribe, darkClose:darkClose, darkOpQuote:darkOpQuote, hudSync:hudSync, openDarkClose:openDarkClose,
     goalStrip:goalStrip, nextGoal:nextGoal, jailCard:jailCard, darkStrip:darkStrip,
     ageNow:ageNow, canApplyUniv:canApplyUniv, canIPONow:canIPONow, tierConditions:tierConditions, canBuildHQ:canBuildHQ,
-    canTakeCsat:canTakeCsat, kidIsAdult:kidIsAdult, heirBest:heirBest
+    canTakeCsat:canTakeCsat, kidIsAdult:kidIsAdult, heirBest:heirBest,
+    v23:true, jobOfficeCard:jobOfficeCard, openJobOffice:openJobOffice, jwGroup:jwGroup, jwActs:jwActs, jwAct:jwAct,
+    jw:jw, jwDefault:jwDefault, normalizeJobwork:normalizeJobwork, jwIndepGo:jwIndepGo, jwCoolLeft:jwCoolLeft,
+    familyGiftCard:familyGiftCard, phContacts:phContacts, giftState:giftState, giftDefault:giftDefault, normalizeGift:normalizeGift,
+    giftMembers:giftMembers, giftFriends:giftFriends, giftMoneyGo:giftMoneyGo, giftHouseGo:giftHouseGo, giftRec:giftRec,
+    parseWonText:parseWonText, giftTier:giftTier, v23Day:v23Day, v23Act:v23Act
   };
 }
 })();
