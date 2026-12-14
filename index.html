@@ -5,12 +5,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0f1218">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="인생 타이쿤">
-<meta name="mobile-web-app-capable" content="yes">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231b2130'/%3E%3Ctext x='50' y='64' font-size='52' text-anchor='middle'%3E🎮%3C/text%3E%3C/svg%3E">
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231b2130'/%3E%3Ctext x='50' y='64' font-size='52' text-anchor='middle'%3E🎮%3C/text%3E%3C/svg%3E">
 <title>인생 타이쿤</title>
 <style>
 :root{
@@ -1761,6 +1755,27 @@ main{flex:1 1 auto;padding:12px 12px calc(78px + env(safe-area-inset-bottom));mi
 .mp2-amt{display:flex;align-items:center;gap:6px;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:4px 8px}
 .mp2-amt input{flex:1 1 auto;min-width:0;border:0;background:none;font-size:15px;font-weight:800;color:var(--ink);font-family:'JetBrains Mono',monospace;padding:6px 0}
 .mp2-amt em{font-style:normal;font-size:10px;color:var(--muted)}
+.mp2-score{background:var(--card2);border:1px solid var(--line);border-radius:11px;padding:7px 8px;margin-top:6px}
+.mp2-score-h{display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:900;margin-bottom:3px}
+.mp2-score-h span{font-size:9px;color:var(--muted);font-weight:800}
+.mp2-score-row{display:grid;grid-template-columns:42px minmax(0,1fr) 54px minmax(0,1fr);gap:3px;align-items:center;font-size:9.5px;padding:3px 0;border-top:1px dashed var(--line)}
+.mp2-score-row>b{font-size:9px;color:var(--muted);font-weight:800}
+.mp2-score-row .mine{font-family:'JetBrains Mono',monospace;font-weight:800;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mp2-score-row .theirs{font-family:'JetBrains Mono',monospace;font-weight:800;color:#7d8899;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.mp2-score-row span.w,.mp2-score-row span.l{text-align:center;font-size:8px;font-weight:900;border-radius:5px;padding:2px 0}
+.mp2-score-row span.w{background:rgba(52,211,153,.18);color:#1c7f5c}
+.mp2-score-row span.l{background:rgba(191,57,43,.12);color:#bf392b}
+.mp2-duel{background:linear-gradient(135deg,#1a1420,#2b1c2c);border-radius:12px;padding:8px 9px;color:#f4e8f6;margin-top:6px}
+.mp2-duel-h{display:flex;justify-content:space-between;align-items:center;font-size:10.5px;font-weight:900;margin-bottom:3px}
+.mp2-duel-b{font-size:9.5px;line-height:1.5;color:#e2cfe6;word-break:keep-all}
+.mp2-duel-cd{display:flex;gap:5px;margin-top:5px}
+.mp2-duel-cd>div{flex:1 1 0;background:rgba(255,255,255,.07);border-radius:8px;padding:5px 4px;text-align:center;min-width:0}
+.mp2-duel-cd b{display:block;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mp2-duel-cd span{font-size:8px;color:#c9b3cf}
+.mp2-duel .btn.sm{margin-top:6px}
+.mp2-duel .btn{background:rgba(255,255,255,.92);color:#241a2b;border-color:rgba(255,255,255,.35)}
+.mp2-duel .btn.pri{background:linear-gradient(160deg,#ffd98a,#e9b64d);color:#1b1400;border-color:transparent}
+.mp2-duel .btn.dang{background:rgba(239,68,68,.92);color:#fff;border-color:transparent}
 .mp2-card-hero{display:flex;align-items:center;gap:8px;background:linear-gradient(135deg,#151b28,#26304a);border-radius:11px;padding:8px 10px;color:#eef2f8;margin-bottom:6px}
 .mp2-card-hero>span{font-size:20px}
 .mp2-card-hero>div{min-width:0;display:flex;flex-direction:column}
@@ -1835,32 +1850,6 @@ main{flex:1 1 auto;padding:12px 12px calc(78px + env(safe-area-inset-bottom));mi
 </div>
 <div class="modal-root" id="modalRoot"></div>
 <div class="toast-root" id="toastRoot"></div>
-<script>
-/* localStorage가 비었을 때 IndexedDB 백업에서 먼저 복구한 뒤 게임 부팅 */
-(function(){
-  function done(){ try{ window.__ltBootBlock=false; window.__ltBootPending=true; if(typeof window.__ltBootNow==='function') window.__ltBootNow(); }catch(e){} }
-  try{
-    var KA='lt_save_auto';
-    if(!window.indexedDB||localStorage.getItem(KA)) return;
-    window.__ltBootBlock=true;
-    var req=indexedDB.open('lt_backup_idb',1);
-    req.onupgradeneeded=function(){ try{ req.result.createObjectStore('kv'); }catch(e){} };
-    req.onsuccess=function(){
-      try{
-        var tx=req.result.transaction('kv','readonly');
-        var g=tx.objectStore('kv').get(KA);
-        g.onsuccess=function(){
-          try{ if(g.result&&!localStorage.getItem(KA)) localStorage.setItem(KA,g.result); }catch(e){}
-          done();
-        };
-        g.onerror=function(){ done(); };
-      }catch(e){ done(); }
-    };
-    req.onerror=function(){ done(); };
-    setTimeout(function(){ if(window.__ltBootBlock) done(); },2500);
-  }catch(e){ done(); }
-})();
-</script>
 <script>
 (function(){
 'use strict';
@@ -16766,7 +16755,7 @@ function openRankModal(){
     var ch=r.p>0?(r.v-r.p)/r.p*100:0;
     var diff=r.v-info.v;
     var gapTxt=me?'내 자리':(diff>0?'나보다 +'+wonT(diff):(diff<0?'나보다 -'+wonT(-diff):'동일'));
-    body+='<div class="rkrow'+(me?' me':'')+(rank<=3?' t'+rank:'')+'">';
+    body+='<div class="rkrow'+(me?' me':'')+(rank<=3?' t'+rank:'')+'"'+(r.kind==='mp'?' data-a="mp2_friend" data-id="'+esc(r.uid)+'" style="cursor:pointer"':'')+'>';
     body+='<span class="no">'+rank+'</span><span class="em">'+r.emoji+'</span>';
     body+='<span class="mid"><span class="nm"><b>'+esc(r.name)+'</b>'+
       (me?' <span class="tag gold">내 그룹</span>':(r.kind==='mp'?' <span class="tag">🌐 친구</span>':(r.kind==='rival'?' <span class="tag">⚔️ 라이벌</span>':'')))+'</span>';
@@ -16775,7 +16764,7 @@ function openRankModal(){
     body+='</div>';
   });
   body+='</div>';
-  body+='<div class="rknote">매월 1일 경기와 업종 흐름에 따라 모든 기업의 가치가 바뀝니다. 매분기에는 업종 순환이 와서 순위표가 크게 흔들립니다.<br>내 그룹 가치는 계열사 기업가치 합산에 해외 거점·인수 기업·본사 사옥을 더하고, 상장했다면 시가총액과 비교해 큰 쪽을 씁니다. 그래서 주가가 오르면 순위도 실시간으로 움직입니다.</div>';
+  body+='<div class="rknote">매월 1일 경기와 업종 흐름에 따라 모든 기업의 가치가 바뀝니다. 매분기에는 업종 순환이 와서 순위표가 크게 흔들립니다.<br>내 그룹 가치는 계열사 기업가치 합산에 해외 거점·인수 기업·본사 사옥을 더하고, 상장했다면 시가총액과 비교해 큰 쪽을 씁니다. 그래서 주가가 오르면 순위도 실시간으로 움직입니다.<br>🌐 친구 행을 누르면 인수·적대 인수 패널이 열립니다.</div>';
   openModal('🏆 재계 순위',body,mbtn('닫기','close',''));
 }
 
@@ -28455,7 +28444,8 @@ function v24MpMe(){
   return {uid:v24MpUid(), name:String(v24Mp().name||S.pname||'찬우').slice(0,16),
     group:String(S.hq?groupName():(bizList().length?bizList()[0].name:'')).slice(0,20),
     title:v24MpTitle(), nw:Math.round(netWorth()), cash:Math.round(num(S.cash)),
-    biz:bizList().length, ts:Date.now(), pol:v24PolD().stage, sec:Math.round(num(S.stats.rep))};
+    biz:bizList().length, ts:Date.now(), pol:v24PolD().stage, sec:Math.round(num(S.stats.rep)),
+    w:Math.round(num(mp2().duelW)), l:Math.round(num(mp2().duelL))};
 }
 function v24MpCode(){ var m=v24Mp(); return m.room.id&&m.room.key?(m.room.id+'.'+m.room.key):''; }
 function v24MpFlash(msg,tone){
@@ -30789,14 +30779,18 @@ try{ if(typeof window!=='undefined'){ window.ltKeyAuto=KEY_AUTO; } }catch(e){}
 function mp2Later(fn,ms){ try{ if(typeof setTimeout==='function') setTimeout(fn,ms); }catch(e){} }
 function mp2D(){
   return {chat:[], acts:[], done:[], news:[], ally:[], stake:{}, subs:{}, owner:'',
-    loansOut:{}, loansIn:{}, offers:{}, cool:{}, favT:0, unread:0, tick:0};
+    loansOut:{}, loansIn:{}, offers:{}, cool:{}, favT:0, unread:0, tick:0,
+    duel:null, duelIn:{}, duelW:0, duelL:0, duelH:[], burn:{}, taunt:{}};
 }
 function mp2(){
   var m=v24Mp();
   if(!m.mp2||typeof m.mp2!=='object') m.mp2=mp2D();
   var d=m.mp2;
   ['chat','acts','done','news','ally'].forEach(function(k){ if(!Array.isArray(d[k])) d[k]=[]; });
-  ['stake','subs','loansOut','loansIn','offers','cool'].forEach(function(k){ if(!d[k]||typeof d[k]!=='object') d[k]={}; });
+  ['stake','subs','loansOut','loansIn','offers','cool','burn','taunt','duelIn'].forEach(function(k){ if(!d[k]||typeof d[k]!=='object') d[k]={}; });
+  if(!Array.isArray(d.duelH)) d.duelH=[];
+  if(!d.duel||typeof d.duel!=='object') d.duel=null;
+  d.duelW=Math.round(num(d.duelW)); d.duelL=Math.round(num(d.duelL));
   if(!d.owner) d.owner='';
   return d;
 }
@@ -30842,6 +30836,19 @@ function mp2Norm(d){
     out.offers[String(k).slice(0,24)]={price:Math.max(0,Math.round(num(v.price))), t:Math.round(num(v.t))};
   });
   out.owner=String(d.owner||'').slice(0,24);
+  if(d.duel&&typeof d.duel==='object'&&d.duel.opp){
+    out.duel={opp:String(d.duel.opp).slice(0,24), stake:Math.max(0,Math.round(num(d.duel.stake))), mode:String(d.duel.mode||'growth').slice(0,8),
+      start:Math.round(num(d.duel.start)), due:Math.round(num(d.duel.due)), base:Math.max(0,Math.round(num(d.duel.base))),
+      oppBase:Math.max(0,Math.round(num(d.duel.oppBase))), status:String(d.duel.status||'sent').slice(0,8)};
+  } else out.duel=null;
+  Object.keys(d.duelIn||{}).slice(0,6).forEach(function(k){
+    var v=d.duelIn[k]; if(!v) return;
+    out.duelIn[String(k).slice(0,24)]={stake:Math.max(0,Math.round(num(v.stake))), mode:String(v.mode||'growth').slice(0,8), due:Math.round(num(v.due)), base:Math.max(0,Math.round(num(v.base))), t:Math.round(num(v.t))};
+  });
+  out.duelW=Math.max(0,Math.round(num(d.duelW))); out.duelL=Math.max(0,Math.round(num(d.duelL)));
+  (Array.isArray(d.duelH)?d.duelH:[]).slice(-20).forEach(function(x){ if(x) out.duelH.push({opp:String(x.opp||'').slice(0,24), name:String(x.name||'친구').slice(0,16), win:num(x.win)?1:0, stake:Math.max(0,Math.round(num(x.stake))), t:Math.round(num(x.t))}); });
+  Object.keys(d.burn||{}).slice(0,8).forEach(function(k){ var v=Math.round(num(d.burn[k])); if(v) out.burn[String(k).slice(0,24)]=v; });
+  Object.keys(d.taunt||{}).slice(0,8).forEach(function(k){ if(typeof d.taunt[k]!=='undefined') out.taunt[String(k).slice(0,24)]=Math.round(num(d.taunt[k])); });
   out.favT=Math.round(num(d.favT));
   out.unread=Math.round(num(d.unread));
   out.tick=Math.round(num(d.tick));
@@ -31029,6 +31036,15 @@ function mp2ActIn(a){
   } else if(a.kind==='ma_no'){
     delete d.offers[a.from];
     pushLog('🏢 '+nm+'님이 인수 제안을 거절했다.','');
+  } else if(a.kind==='hostile_ma'){
+    var hpay=Math.round(num(a.amt));
+    if(hpay>0) cashMove('적대적 M&A 매각 대금 · '+nm, hpay);
+    d.owner=String(a.from||'');
+    d.ally=d.ally.filter(function(k){ return String(k)!==String(a.from); });
+    pushLog('⚡ '+nm+'님이 적대적 M&A로 내 회사를 인수했습니다! 매각 대금 +'+v24Won(hpay)+' · '+nm+'님 그룹 계열사로 편입, 대표이사로 월급을 받는다.','bad');
+    mp2News('⚡ '+nm+'님이 내 회사를 적대적 인수 · 대금 '+v24Won(hpay),'hostile');
+    S.dark.risk=clamp(num(S.dark.risk)+2,0,100);
+    if(HAS_DOM) toast('⚡ '+nm+'님 적대적 M&A · 매각 대금 +'+v24Won(hpay),'bad');
   } else if(a.kind==='spy'){
     pushLog('🕵️ '+nm+'님이 우리 쪽을 살피다 발각됐다.','bad');
   } else if(a.kind==='audit'){
@@ -31059,6 +31075,54 @@ function mp2ActIn(a){
     S.dark.risk=clamp(num(S.dark.risk)+3,0,100);
     pushLog('🗳️ '+nm+'님의 특혜로 국책사업 지원금 '+v24Won(a.amt)+'을 받았다. (정경유착 리스크 +3)','gold');
     mp2News('🗳️ '+nm+'님 특혜 · '+v24Won(a.amt),'favor');
+  } else if(a.kind==='duel'){
+    var stq=Math.round(num(a.amt));
+    if(stq>0) d.duelIn[a.from]={stake:stq, mode:String((a.data&&a.data.mode)||'growth'), due:Math.round(num(a.data&&a.data.due)), base:Math.round(num(a.data&&a.data.base)), t:S.turn};
+    pushLog('⚔️ '+nm+'님이 판돈 '+v24Won(stq)+' 대결을 신청했다. 공작 탭·상황판에서 수락할 수 있다.','bad');
+    mp2News('⚔️ '+nm+'님 판돈 대결 신청 '+v24Won(stq),'duel');
+    if(HAS_DOM) toast('⚔️ '+nm+'님 판돈 대결 신청','');
+  } else if(a.kind==='duel_ok'){
+    var stk=Math.round(num(a.amt));
+    d.duel={opp:String(a.from), stake:stk, mode:String((a.data&&a.data.mode)||'growth'), start:S.turn, due:Math.round(num(a.data&&a.data.due))||(S.turn+30), base:Math.round(netWorth()), oppBase:Math.round(num(a.data&&a.data.base)), status:'on'};
+    pushLog('⚔️ '+nm+'님이 판돈 '+v24Won(stk)+' 대결을 수락했다. 30일 뒤 정산.','gold');
+    mp2News('⚔️ '+nm+'님 판돈 대결 수락 · '+v24Won(stk),'duel');
+    if(HAS_DOM) toast('⚔️ 판돈 대결 성사','good');
+  } else if(a.kind==='duel_no'){
+    if(d.duel&&String(d.duel.opp)===String(a.from)) d.duel=null;
+    pushLog('⚔️ '+nm+'님이 판돈 대결을 거절했다.','');
+  } else if(a.kind==='duel_end'){
+    var dst=Math.round(num(a.amt)), dfe=num(a.data&&a.data.forfeit), dwin=num(a.data&&a.data.win);
+    if(d.duel&&String(d.duel.opp)===String(a.from)){
+      var iWin=dfe?1:(dwin?0:1);
+      if(iWin){
+        if(dst>0) cashMove('⚔️ 판돈 대결 승리 · '+nm, dst);
+        d.duelW=Math.round(num(d.duelW))+1;
+      } else {
+        var dpay=Math.min(dst, Math.max(0,Math.round(num(S.cash))));
+        if(dpay>0) cashMove('⚔️ 판돈 대결 패배 · '+nm, -dpay);
+        d.duelL=Math.round(num(d.duelL))+1;
+      }
+      d.duelH.push({opp:String(a.from), name:nm, win:iWin?1:0, stake:dst, t:S.turn});
+      if(d.duelH.length>20) d.duelH=d.duelH.slice(-20);
+      mp2News((iWin?'🏆 ':'💀 ')+v24MpMe().name+' vs '+nm+' 판돈 대결 '+(iWin?'승리':'패배')+' · '+v24Won(dst),'duel');
+      pushLog((iWin?'🏆 ':'💀 ')+nm+'님과의 판돈 대결 '+(iWin?'승리 · +':'패배 · -')+v24Won(dst)+(dfe?' (상대 기권)':''),iWin?'gold':'bad');
+      d.duel=null;
+      if(HAS_DOM) toast((iWin?'🏆 판돈 대결 승리 +':'💀 판돈 대결 패배 -')+v24Won(dst),iWin?'good':'bad');
+    } else {
+      pushLog('⚔️ '+nm+'님 판돈 대결 결과 · '+v24Won(dst),'');
+    }
+  } else if(a.kind==='taunt'){
+    d.taunt[a.from]=S.turn;
+    pushLog('🔥 '+nm+'님이 선전포고를 날렸다. 맞불로 받아쳐라! (매출 +8%)','bad');
+    mp2News('🔥 '+nm+'님 선전포고','taunt');
+    if(HAS_DOM) toast('🔥 '+nm+'님 선전포고 — 맞불을 놓으세요','bad');
+  } else if(a.kind==='counter'){
+    d.burn[a.from]=S.turn+30;
+    addBuff('맞불 경쟁 시너지 · 매출 +8%',0.08,30,-0.02,'mp');
+    S.stats.stress=clamp(num(S.stats.stress)+3,0,100);
+    pushLog('🔥🔥 '+nm+'님이 맞불을 놓았다 — 30일 양쪽 매출 +8%.','bad');
+    mp2News('🔥🔥 '+nm+'님 맞불 · 경쟁 시너지 +8%','taunt');
+    if(HAS_DOM) toast('🔥 '+nm+'님 맞불 · 매출 +8%','');
   } else if(a.kind==='trade'){
     var sid=String((a.data&&a.data.sid)||''), side=String((a.data&&a.data.side)||'buy');
     var amt=Math.round(num(a.amt));
@@ -31134,11 +31198,13 @@ function mp2FriendPanel(uid){
   h+='<div class="mp2-pc-sub">'+esc(p.group||'무소속')+' · 현금 '+v24Won(p.cash)+' · 계열사 '+num(p.biz)+'개</div></div>';
   h+='<div class="v24sub">관계</div>';
   h+='<div class="mp2-op-g">';
-  [['send','💸','송금'],['ally','🤝','동맹'],['invest','📈','지분 투자'],['ma','🏢','인수 제안'],['spy','🕵️','스파이'],['audit','🏛️','세무조사'],['loan','🏦','사채'],['favor','🗳️','특혜']].forEach(function(x){
-    var act=(x[0]==='send'||x[0]==='invest'||x[0]==='ma'||x[0]==='loan')?'mp2_amt':'mp2_act';
+  [['send','💸','송금'],['ally','🤝','동맹'],['invest','📈','지분 투자'],['ma','🏢','인수 제안'],['hostile','⚡','적대 인수'],['spy','🕵️','스파이'],['audit','🏛️','세무조사'],['loan','🏦','사채'],['favor','🗳️','특혜']].forEach(function(x){
+    var act=(x[0]==='send'||x[0]==='invest'||x[0]==='ma'||x[0]==='hostile'||x[0]==='loan')?'mp2_amt':'mp2_act';
     h+='<button class="mp2-act" data-a="'+act+'" data-id="'+x[0]+':'+esc(uid)+'"><span>'+x[1]+'</span><b>'+x[2]+'</b></button>';
   });
   h+='</div>';
+  if(d.offers[uid]) h+='<div class="mp2-offer" style="margin-top:6px">🏢 '+esc(p.name)+'님 인수 제안 <b>'+v24Won(d.offers[uid].price)+'</b> <button class="btn xs pri" data-a="mp2_ma_ok" data-id="'+esc(uid)+'">수락</button> <button class="btn xs" data-a="mp2_ma_no" data-id="'+esc(uid)+'">거절</button></div>';
+  if(d.loansIn[uid]) h+='<div class="mp2-offer" style="margin-top:6px">🏦 '+esc(p.name)+'님 사채 '+v24Won(d.loansIn[uid].amt)+' · 상환 '+v24Won(Math.round(d.loansIn[uid].amt*(1+d.loansIn[uid].rate)))+' <button class="btn xs pri" data-a="mp2_repay" data-id="'+esc(uid)+'">상환</button></div>';
   h+='<div class="mut" style="font-size:9.5px;line-height:1.5;margin-top:6px">친구 기업은 재계 순위와 관계도에 실시간으로 반영됩니다. 거래는 상대가 동기화할 때 적용됩니다.</div>';
   h+='<div class="btnrow" style="margin-top:6px"><button class="btn sm pri full" data-a="v24_mp_open">🌐 멀티 월드 열기</button></div>';
   openModal('🌐 '+esc(p.name||'친구'), h, mbtn('닫기','close',''));
@@ -31197,6 +31263,7 @@ function mp2Lobby(){
   else h2+='<div class="mp2-pc empty"><div class="mp2-empty">친구를 기다리는 중…<br><span>링크를 복사해 보내면 바로 입장합니다.</span></div></div>';
   h2+='</div>';
   h2+=mp2Bar();
+  h2+=mp2Score();
   h2+='<div class="mp2-tabs">';
   [['dash','📊 상황판'],['chat','💬 채팅'],['ops','⚔️ 공작'],['news','📰 속보']].forEach(function(t){
     h2+='<button class="mp2-tab'+(tab===t[0]?' on':'')+'" data-a="mp2_tab" data-id="'+t[0]+'">'+t[1]+'</button>';
@@ -31221,6 +31288,7 @@ function mp2Lobby(){
       h2+='<button class="mp2-act" data-a="mp2_act" data-id="ally:'+esc(p.uid)+'"><span>🤝</span><b>동맹</b></button>';
       h2+='<button class="mp2-act" data-a="mp2_amt" data-id="invest:'+esc(p.uid)+'"><span>📈</span><b>지분 투자</b></button>';
       h2+='<button class="mp2-act" data-a="mp2_amt" data-id="ma:'+esc(p.uid)+'"><span>🏢</span><b>인수 제안</b></button>';
+      h2+='<button class="mp2-act" data-a="mp2_amt" data-id="hostile:'+esc(p.uid)+'"><span>⚡</span><b>적대 인수</b></button>';
       h2+='<button class="mp2-act" data-a="mp2_act" data-id="spy:'+esc(p.uid)+'"><span>🕵️</span><b>스파이</b></button>';
       h2+='<button class="mp2-act" data-a="mp2_act" data-id="audit:'+esc(p.uid)+'"><span>🏛️</span><b>세무조사</b></button>';
       h2+='<button class="mp2-act" data-a="mp2_amt" data-id="loan:'+esc(p.uid)+'"><span>🏦</span><b>사채 놓기</b></button>';
@@ -31228,15 +31296,18 @@ function mp2Lobby(){
       h2+='</div>';
       if(mp2().offers[p.uid]) h2+='<div class="mp2-offer">🏢 '+esc(p.name)+'님 인수 제안 '+v24Won(mp2().offers[p.uid].price)+' <button class="btn xs pri" data-a="mp2_ma_ok" data-id="'+esc(p.uid)+'">수락</button> <button class="btn xs" data-a="mp2_ma_no" data-id="'+esc(p.uid)+'">거절</button></div>';
       if(mp2().loansIn[p.uid]) h2+='<div class="mp2-offer">🏦 '+esc(p.name)+'님 사채 '+v24Won(mp2().loansIn[p.uid].amt)+' · 상환 '+v24Won(Math.round(mp2().loansIn[p.uid].amt*(1+mp2().loansIn[p.uid].rate)))+' <button class="btn xs pri" data-a="mp2_repay" data-id="'+esc(p.uid)+'">상환</button></div>';
+      if(mp2().duelIn[p.uid]) h2+='<div class="mp2-offer">⚔️ '+esc(p.name)+'님 판돈 대결 '+v24Won(mp2().duelIn[p.uid].stake)+' · '+esc(mp2DuelModeName(mp2().duelIn[p.uid].mode))+' <button class="btn xs pri" data-a="mp2_duel_ok" data-id="'+esc(p.uid)+'">수락</button> <button class="btn xs" data-a="mp2_duel_no" data-id="'+esc(p.uid)+'">거절</button></div>';
+      if(mp2TauntLeft(p.uid)>0&&mp2BurnLeft(p.uid)<=0) h2+='<div class="mp2-offer">🔥 '+esc(p.name)+'님 선전포고 D-'+mp2TauntLeft(p.uid)+' <button class="btn xs dang" data-a="mp2_counter" data-id="'+esc(p.uid)+'">맞불 받아치기</button></div>';
       h2+='</div>';
     });
-    h2+='<div class="mp2-note">동맹은 30일 매출 +20%, 지분 투자는 매달 배당, 인수는 상대 회사를 계열사로 편입합니다. 세무조사·스파이는 상대 리스크를 실제로 흔듭니다.</div>';
+    h2+='<div class="mp2-note">동맹은 30일 매출 +20%, 지분 투자는 매달 배당, 인수는 상대 회사를 계열사로 편입합니다. <b>⚡ 적대 인수</b>는 상대 수락 없이 총자산 1.5배 프리미엄으로 즉시 편입합니다(수사망 +8).</div>';
   } else if(tab==='news'){
     if(!d.news.length) h2+='<div class="mp2-sys">아직 속보가 없습니다.</div>';
     d.news.slice(0,20).forEach(function(n){
-      h2+='<div class="mp2-news"><span class="mp2-ntag">'+esc(n.kind==='ally'?'동맹':n.kind==='ma'?'M&A':n.kind==='audit'?'조사':n.kind==='loan'?'사채':n.kind==='seize'?'압류':n.kind==='favor'?'특혜':n.kind==='invest'?'투자':'속보')+'</span><div><b>'+esc(n.txt)+'</b><span>'+esc(n.name||'')+' · '+esc(dateShort(num(n.t)))+'</span></div></div>';
+      h2+='<div class="mp2-news"><span class="mp2-ntag">'+esc(n.kind==='ally'?'동맹':n.kind==='ma'?'M&A':n.kind==='hostile'?'적대M&A':n.kind==='duel'?'대결':n.kind==='taunt'?'선전포고':n.kind==='audit'?'조사':n.kind==='loan'?'사채':n.kind==='seize'?'압류':n.kind==='favor'?'특혜':n.kind==='invest'?'투자':'속보')+'</span><div><b>'+esc(n.txt)+'</b><span>'+esc(n.name||'')+' · '+esc(dateShort(num(n.t)))+'</span></div></div>';
     });
   } else {
+    h2+=mp2DuelCard();
     h2+='<div class="mp2-kpi">';
     h2+='<div><b>'+v24Won(netWorth())+'</b><span>내 총자산</span></div>';
     h2+='<div><b>'+v24Won(S.cash)+'</b><span>내 현금</span></div>';
@@ -31263,28 +31334,52 @@ v24MpOpen=function(){
   if(!v24Mp().room.id){ MP2_BASE_OPEN(); return; }
   mp2Lobby();
 };
-function mp2AmtOpen(kind,uid){
+function mp2HostilePrice(p){ return Math.max(5000000, Math.round(num(p&&p.nw)*1.5)); }
+function mp2NumTxt(v){ var n=Math.max(0,v24Int(v)); return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,','); }
+function mp2AmtOpen(kind,uid,mode,keepVal){
   var p=mp2Peer(uid); if(!p) return;
-  var names={send:'💸 송금',invest:'📈 지분 투자',ma:'🏢 인수 제안',loan:'🏦 사채 놓기'};
-  var h='<div class="mp2-amt-h">'+esc(p.name)+' · '+esc(mp2TitleBadge(p.title))+'</div>';
+  if(kind==='hostile') UI.mp2maMode='hostile';
+  if(kind==='ma'&&mode) UI.mp2maMode=(String(mode)==='hostile'?'hostile':'friendly');
+  var hostile=(kind==='hostile')||(kind==='ma'&&UI.mp2maMode==='hostile');
+  var key=hostile?'hostile':kind;
+  UI.mp2amt={kind:key, uid:String(uid)};
+  var names={send:'💸 송금',invest:'📈 지분 투자',ma:'🏢 인수 제안',hostile:'⚡ 적대적 인수',loan:'🏦 사채 놓기'};
+  var title=names[key]||'거래';
+  var h='<div class="mp2-amt-h">'+esc(p.name)+' · '+esc(mp2TitleBadge(p.title))+' · '+v24Won(p.nw)+'</div>';
+  if(kind==='ma'){
+    h+='<div class="v21chips"><button class="v21chip'+(hostile?'':' on')+'" data-a="mp2_ma_mode" data-id="friendly">🤝 우호적 인수 제안</button><button class="v21chip'+(hostile?' on':'')+'" data-a="mp2_ma_mode" data-id="hostile">⚡ 적대적 즉시 인수</button></div>';
+  }
+  var req=hostile?mp2HostilePrice(p):0;
   var preset=Math.max(1000000,Math.round(num(S.cash)*(kind==='ma'?0.2:0.05)));
-  if(kind==='ma') preset=Math.max(10000000,Math.round(num(p.nw)*0.3));
-  h+='<div class="mp2-amt"><input class="ginput" id="mp2Amt" inputmode="numeric" value="'+preset+'"><em>원</em></div>';
-  h+='<div class="v21chips">';
-  [0.01,0.05,0.1].forEach(function(r){ h+='<button class="v21chip" data-a="mp2_amt_pick" data-id="'+esc(kind)+':'+esc(uid)+':'+Math.round(num(kind==='ma'?p.nw:S.cash)*r)+'">'+Math.round(r*100)+'%</button>'; });
-  h+='</div>';
+  if(kind==='ma'&&!hostile) preset=Math.max(10000000,Math.round(num(p.nw)*0.3));
+  var val=(keepVal!==undefined&&keepVal!==null&&String(keepVal)!=='')?String(keepVal):(hostile?mp2NumTxt(req):mp2NumTxt(preset));
+  h+='<div class="mp2-amt"><input class="ginput" id="mp2Amt" inputmode="numeric"'+(hostile?' readonly':'')+' value="'+esc(val)+'"><em>원</em></div>';
+  if(hostile){
+    h+='<div class="mp2-note">⚡ 상대 수락 없이 <b>즉시</b> 사들입니다. 대금은 상대 총자산 <b>'+v24Won(p.nw)+'</b> × 1.5배(프리미엄 +50%)로 자동 책정 — <b>'+v24Won(req)+'</b>. 실행하면 상대에게 대금이 입금되고 내 그룹 계열사로 편입됩니다(매달 배당 0.8% · 동맹 해소 · 수사망 +8).</div>';
+  } else {
+    h+='<div class="v21chips">';
+    [0.01,0.05,0.1].forEach(function(r){ h+='<button class="v21chip" data-a="mp2_amt_pick" data-id="'+esc(key)+':'+esc(uid)+':'+mp2NumTxt(Math.round(num(kind==='ma'?p.nw:S.cash)*r))+'">'+Math.round(r*100)+'%</button>'; });
+    h+='</div>';
+  }
+  if(kind==='ma'&&!hostile) h+='<div class="mp2-note">🏢 인수 제안은 <b>상대가 수락해야</b> 성사됩니다. 상대가 거절하면 대금은 나가지 않습니다. 상대의 공작 탭·재계 순위 친구 패널에 수락/거절 버튼이 뜹니다.</div>';
   if(kind==='loan'){
     h+='<div class="mp2-note">90일 만기 · 미상환 시 상대 부동산이 압류됩니다.</div>';
-    h+='<div class="v21chips"><button class="v21chip" data-a="mp2_loan_rate" data-id="0.05">연 5%</button><button class="v21chip" data-a="mp2_loan_rate" data-id="0.12">연 12%</button><button class="v21chip" data-a="mp2_loan_rate" data-id="0.3">연 30%</button></div>';
-    UI.mp2rate=UI.mp2rate||0.12;
+    var cur=num(UI.mp2rate)||0.12;
+    h+='<div class="v21chips">';
+    [[0.05,'연 5%'],[0.12,'연 12%'],[0.3,'연 30%']].forEach(function(x){ h+='<button class="v21chip'+(Math.abs(cur-x[0])<0.001?' on':'')+'" data-a="mp2_loan_rate" data-id="'+x[0]+'">'+x[1]+'</button>'; });
+    h+='</div>';
+    UI.mp2rate=cur;
+    h+='<div class="mp2-note">선택 이자 <b>연 '+Math.round(cur*100)+'%</b> · 90일 후 상환액 약 '+v24Won(Math.round((v24Int(val)||0)*(1+cur)))+'</div>';
   }
-  h+='<button class="btn pri full" data-a="mp2_go" data-id="'+esc(kind)+':'+esc(uid)+'" style="margin-top:8px">'+names[kind]+' 실행</button>';
-  openModal(names[kind]||'거래', h, mbtn('취소','close',''));
+  var short=(hostile&&req>num(S.cash));
+  if(short) h+='<div class="mp2-err">현금 부족 · '+v24Won(req-num(S.cash))+' 더 필요합니다</div>';
+  h+='<button class="btn pri full" data-a="mp2_go" data-id="'+esc(key)+':'+esc(uid)+'" style="margin-top:8px'+(short?';opacity:.45':'')+'"'+(short?' disabled':'')+'>'+title+' 실행'+(hostile?' · '+v24Won(req):'')+'</button>';
+  openModal(title, h, mbtn('취소','close',''));
 }
 function mp2Go(kind,uid){
   var p=mp2Peer(uid); if(!p){ toast('상대를 찾을 수 없습니다','bad'); return; }
   var el=(typeof document!=='undefined')?document.getElementById('mp2Amt'):null;
-  var amt=Math.max(0,Math.round(num(el?el.value:0)));
+  var amt=Math.max(0,v24Int(el?el.value:0));
   var d=mp2();
   if(kind==='send'){
     if(amt<=0){ toast('금액을 입력하세요','bad'); return; }
@@ -31310,8 +31405,21 @@ function mp2Go(kind,uid){
     if(amt>num(S.cash)){ toast('인수 대금이 부족합니다','bad'); return; }
     mp2PushAct(uid,'ma',amt,{});
     mp2News('🏢 '+v24MpMe().name+' → '+p.name+' 인수 제안 '+v24Won(amt),'ma');
-    pushLog('🏢 '+p.name+'님에게 인수 제안 '+v24Won(amt)+'을 보냈다.','gold');
-    toast('인수 제안 전송','good');
+    pushLog('🏢 '+p.name+'님에게 인수 제안 '+v24Won(amt)+'을 보냈다. 상대가 공작 탭에서 수락해야 성사된다.','gold');
+    toast('인수 제안 전송 · 상대 수락 시 성사','good');
+  } else if(kind==='hostile'){
+    var hreq=mp2HostilePrice(p);
+    if(num(S.cash)<hreq){ toast('현금 부족 · '+v24Won(hreq)+' 필요','bad'); return; }
+    cashMove('적대적 M&A · '+String(p.name||'친구'), -hreq);
+    d.subs[uid]={name:String(p.name||'친구')+' 그룹', price:hreq, t:S.turn};
+    d.ally=d.ally.filter(function(k){ return String(k)!==String(uid); });
+    addBuff('적대적 인수 시너지 · '+String(p.name||'친구'), 0.08, 60, 0, 'mp');
+    S.dark.risk=clamp(num(S.dark.risk)+8,0,100);
+    mp2PushAct(uid,'hostile_ma',hreq,{});
+    mp2News('⚡ '+v24MpMe().name+' → '+p.name+' 적대적 M&A '+v24Won(hreq)+' · 즉시 계열사 편입','hostile');
+    mp2ChatAdd('⚡ '+p.name+'님 회사를 '+v24Won(hreq)+'에 적대적 인수했습니다.');
+    pushLog('⚡ '+p.name+'님 회사를 '+v24Won(hreq)+'에 적대적 인수했다. 계열사 편입 · 매달 배당 0.8% · 수사망 +8.','gold');
+    toast('⚡ 적대적 인수 완료 · 계열사 편입','good');
   } else if(kind==='loan'){
     if(amt<=0||amt>num(S.cash)){ toast('금액을 확인하세요','bad'); return; }
     var rate=num(UI.mp2rate)||0.12;
@@ -31426,6 +31534,7 @@ function mp2Act(kind,uid){
 /* 방을 유지한 채 대출 만기/배당/동맹 시너지 처리 */
 function mp2Tick(dom){
   if(!S) return;
+  try{ mp2DuelCheck(); }catch(e){}
   var d=mp2();
   if(dom===2){
     /* 지분 배당 · 편입 계열사 배당 */
@@ -31479,6 +31588,215 @@ function mp2Tick(dom){
   }
   d.tick=Math.round(num(d.tick))+1;
 }
+/* ================= V27.1 — 대결 구도 · 판돈 대결 · 선전포고 ================= */
+function mp2DuelModeName(m){ return String(m)==='nw'?'🏆 총자산 추월':'📈 자산 성장률'; }
+function mp2GrowthPct(now,base){ base=num(base); if(base<=0) return 0; return (num(now)-base)/base*100; }
+function mp2DuelLeft(){ var du=mp2().duel; if(!du||!du.opp) return 0; return Math.max(0,Math.round(num(du.due)-S.turn)); }
+function mp2BurnLeft(uid){ var d=mp2(), u=Math.round(num(d.burn[uid])); return u>S.turn?u-S.turn:0; }
+function mp2TauntLeft(uid){ var d=mp2(); if(typeof d.taunt[uid]==='undefined') return 0; var u=Math.round(num(d.taunt[uid])); var l=30-(S.turn-u); return l>0?l:0; }
+function mp2Score(){
+  var d=mp2(), p=mp2Others()[0]||null;
+  var myNw=Math.round(netWorth()), opNw=p?Math.round(num(p.nw)):0;
+  var myC=Math.round(num(S.cash)), opC=p?Math.round(num(p.cash)):0;
+  var myB=bizList().length+Object.keys(d.subs||{}).length, opB=p?Math.round(num(p.biz)):0;
+  var myW=Math.round(num(d.duelW)), myL=Math.round(num(d.duelL));
+  var opW=p?Math.round(num(p.w)):0, opL=p?Math.round(num(p.l)):0;
+  var rows=[
+    ['총자산', v24Won(myNw), p?v24Won(opNw):'—', myNw>=opNw],
+    ['현금', v24Won(myC), p?v24Won(opC):'—', myC>=opC],
+    ['계열사', myB+'개', p?opB+'개':'—', myB>=opB],
+    ['전적', myW+'승 '+myL+'패', p?(opW+'승 '+opL+'패'):'—', (myW-myL)>=(opW-opL)]
+  ];
+  var wins=0; rows.forEach(function(r){ if(p&&r[3]) wins++; });
+  var h='<div class="mp2-score"><div class="mp2-score-h"><b>⚔️ 대결 구도</b><span>'+(p?('나 '+wins+' : '+(4-wins)+' 친구'):'친구 대기 중')+'</span></div>';
+  rows.forEach(function(r){
+    h+='<div class="mp2-score-row"><b>'+esc(r[0])+'</b><span class="mine">'+esc(r[1])+'</span>'+
+      (p?'<span class="'+(r[3]?'w':'l')+'">'+(r[3]?'나 WIN':'친구 WIN')+'</span>':'<span>·</span>')+
+      '<span class="theirs">'+esc(r[2])+'</span></div>';
+  });
+  h+='</div>';
+  return h;
+}
+function mp2DuelCard(){
+  var d=mp2(), p=mp2Others()[0]||null, du=d.duel;
+  var h='<div class="mp2-duel">';
+  if(!p){ h+='<div class="mp2-duel-h"><b>⚔️ 대결 구도</b></div><div class="mp2-duel-b">친구가 입장하면 판돈 대결·선전포고가 열립니다.</div></div>'; return h; }
+  var uid=String(p.uid), nm=String(p.name||'친구');
+  if(du&&String(du.opp)===uid&&String(du.status)==='on'){
+    var left=mp2DuelLeft(), stake=Math.round(num(du.stake));
+    var myNw=Math.round(netWorth()), opNw=Math.round(num(p.nw));
+    var label, mine, theirs, lead;
+    if(String(du.mode)==='nw'){ label='총자산'; mine=v24Won(myNw); theirs=v24Won(opNw); lead=myNw>=opNw?'내가 앞섬':'뒤지는 중'; }
+    else { var gM=mp2GrowthPct(myNw,du.base), gO=mp2GrowthPct(opNw,du.oppBase); label='성장률'; mine=(gM>=0?'+':'')+gM.toFixed(1)+'%'; theirs=(gO>=0?'+':'')+gO.toFixed(1)+'%'; lead=gM>=gO?'내가 앞섬':'뒤지는 중'; }
+    h+='<div class="mp2-duel-h"><b>⚔️ 판돈 대결 진행 중</b><span>D-'+left+'</span></div>';
+    h+='<div class="mp2-duel-b">'+mp2DuelModeName(du.mode)+' · 판돈 <b>'+v24Won(stake)+'</b> · 더 많이 번 쪽이 독식<br><b>'+(lead==='내가 앞섬'?'🔥 내가 앞섬':'💀 뒤지는 중')+'</b></div>';
+    h+='<div class="mp2-duel-cd"><div><b>'+esc(mine)+'</b><span>나 · '+esc(label)+'</span></div><div><b>'+esc(theirs)+'</b><span>'+esc(nm)+'</span></div><div><b>'+v24Won(stake)+'</b><span>판돈</span></div></div>';
+    h+='<button class="btn sm full" data-a="mp2_duel_forfeit" data-id="'+esc(uid)+'">🏳️ 기권 (판돈 몰수)</button>';
+  } else if(du&&String(du.opp)===uid&&String(du.status)==='sent'){
+    h+='<div class="mp2-duel-h"><b>⚔️ 판돈 대결 신청</b><span>수락 대기</span></div>';
+    h+='<div class="mp2-duel-b">'+esc(nm)+'님 수락을 기다리는 중 · '+mp2DuelModeName(du.mode)+' · 판돈 <b>'+v24Won(du.stake)+'</b></div>';
+    h+='<button class="btn sm full" data-a="mp2_duel_cancel" data-id="'+esc(uid)+'">신청 취소</button>';
+  } else if(d.duelIn[uid]){
+    var rq=d.duelIn[uid];
+    h+='<div class="mp2-duel-h"><b>⚔️ 판돈 대결 신청 도착</b><span>D-30</span></div>';
+    h+='<div class="mp2-duel-b">'+esc(nm)+'님이 '+mp2DuelModeName(rq.mode)+' 대결에 <b>'+v24Won(rq.stake)+'</b>을 걸었습니다. 수락하면 30일 뒤 정산합니다.</div>';
+    h+='<div class="mp2-duel-cd"><button class="btn sm pri" data-a="mp2_duel_ok" data-id="'+esc(uid)+'" style="flex:1 1 0">수락</button><button class="btn sm" data-a="mp2_duel_no" data-id="'+esc(uid)+'" style="flex:1 1 0">거절</button></div>';
+  } else {
+    h+='<div class="mp2-duel-h"><b>⚔️ 대결 구도</b><span>'+(mp2BurnLeft(uid)?('🔥 선전포고 D-'+mp2BurnLeft(uid)):(mp2TauntLeft(uid)?'🔥 도발 받음':'평화 유지'))+'</span></div>';
+    h+='<div class="mp2-duel-b">30일 판돈 대결로 '+esc(nm)+'님과 정면 승부. 선전포고를 날리면 양쪽 매출이 뜨겁습니다.</div>';
+    h+='<div class="mp2-duel-cd"><button class="btn sm pri" data-a="mp2_duel_open" data-id="'+esc(uid)+'" style="flex:1 1 0">⚔️ 판돈 대결</button><button class="btn sm" data-a="mp2_taunt" data-id="'+esc(uid)+'" style="flex:1 1 0">🔥 선전포고</button></div>';
+    if(mp2TauntLeft(uid)) h+='<button class="btn sm dang full" data-a="mp2_counter" data-id="'+esc(uid)+'">🔥 맞불 받아치기 (매출 +8%)</button>';
+  }
+  h+='</div>';
+  return h;
+}
+function mp2DuelOpen(uid,keepVal){
+  var p=mp2Peer(uid); if(!p) return;
+  UI.mp2duelUid=String(uid);
+  UI.mp2duelMode=(String(UI.mp2duelMode)==='nw'?'nw':'growth');
+  var mode=UI.mp2duelMode;
+  var preset=(keepVal!==undefined&&String(keepVal)!=='')?String(keepVal):mp2NumTxt(Math.max(1000000,Math.min(Math.round(num(S.cash)*0.1),100000000)));
+  var h='<div class="mp2-amt-h">⚔️ '+esc(p.name)+' · '+v24Won(p.nw)+'</div>';
+  h+='<div class="v21chips"><button class="v21chip'+(mode==='growth'?' on':'')+'" data-a="mp2_duel_mode" data-id="growth">📈 자산 성장률</button><button class="v21chip'+(mode==='nw'?' on':'')+'" data-a="mp2_duel_mode" data-id="nw">🏆 총자산 추월</button></div>';
+  h+='<div class="mp2-amt"><input class="ginput" id="mp2DuelStake" inputmode="numeric" value="'+esc(preset)+'"><em>원</em></div>';
+  h+='<div class="v21chips">';
+  [0.02,0.05,0.1].forEach(function(r){ h+='<button class="v21chip" data-a="mp2_duel_stake" data-id="'+mp2NumTxt(Math.max(1000000,Math.round(num(S.cash)*r)))+'">'+Math.round(r*100)+'%</button>'; });
+  h+='</div>';
+  h+='<div class="mp2-note">30일 뒤 '+(mode==='nw'?'<b>총자산</b>이 큰 쪽':'자산 <b>성장률</b>이 높은 쪽')+'이 판돈 <b>'+v24Won(v24Int(preset))+'</b>을 독식합니다. 상대가 수락해야 시작되고, 결과는 전적(승/패)에 남습니다.</div>';
+  h+='<button class="btn pri full" data-a="mp2_duel_send" data-id="'+esc(uid)+'" style="margin-top:8px">⚔️ 판돈 대결 신청</button>';
+  openModal('⚔️ 1:1 판돈 대결', h, mbtn('취소','close',''));
+}
+function mp2DuelSend(uid){
+  var p=mp2Peer(uid); if(!p){ toast('상대를 찾을 수 없습니다','bad'); return; }
+  var el=(typeof document!=='undefined')?document.getElementById('mp2DuelStake'):null;
+  var stake=Math.max(0,v24Int(el?el.value:0));
+  if(stake<=0){ toast('판돈을 입력하세요','bad'); return; }
+  if(stake>num(S.cash)){ toast('판돈이 현금보다 많습니다','bad'); return; }
+  var d=mp2();
+  if(d.duel&&d.duel.opp){ toast('이미 진행 중인 판돈 대결이 있습니다','bad'); return; }
+  var mode=(String(UI.mp2duelMode)==='nw'?'nw':'growth');
+  d.duel={opp:String(uid), stake:stake, mode:mode, start:S.turn, due:S.turn+30, base:Math.round(netWorth()), oppBase:Math.round(num(p.nw)), status:'sent'};
+  mp2PushAct(uid,'duel',stake,{mode:mode, due:S.turn+30, base:Math.round(netWorth())});
+  mp2News('⚔️ '+v24MpMe().name+' → '+p.name+' 판돈 대결 신청 '+v24Won(stake),'duel');
+  mp2ChatAdd('⚔️ '+p.name+'님에게 판돈 '+v24Won(stake)+' '+mp2DuelModeName(mode)+' 대결을 신청했습니다.');
+  pushLog('⚔️ '+p.name+'님에게 30일 '+mp2DuelModeName(mode)+' 판돈 대결을 신청했다. (판돈 '+v24Won(stake)+')','gold');
+  toast('⚔️ 판돈 대결 신청 · 상대 수락 대기','good');
+  closeModal(); save(true); render(); mp2SyncNow();
+  mp2Later(function(){ if(v24Mp().room.id) v24MpOpen(); },120);
+}
+function mp2DuelAccept(uid){
+  var d=mp2(), p=mp2Peer(uid), rq=d.duelIn[uid];
+  if(!rq||!p){ toast('신청을 찾을 수 없습니다','bad'); return; }
+  var stake=Math.round(num(rq.stake));
+  if(num(S.cash)<stake){ toast('판돈이 부족합니다 · '+v24Won(stake),'bad'); return; }
+  d.duel={opp:String(uid), stake:stake, mode:String(rq.mode||'growth'), start:S.turn, due:S.turn+30, base:Math.round(netWorth()), oppBase:Math.round(num(p.nw)), status:'on'};
+  delete d.duelIn[uid];
+  mp2PushAct(uid,'duel_ok',stake,{mode:d.duel.mode, due:d.duel.due, base:d.duel.base});
+  mp2News('⚔️ '+v24MpMe().name+' ↔ '+p.name+' 판돈 대결 성사 · '+v24Won(stake),'duel');
+  mp2ChatAdd('⚔️ '+p.name+'님과 판돈 '+v24Won(stake)+' 대결 시작 — 30일 뒤 정산!');
+  pushLog('⚔️ '+p.name+'님과 판돈 '+v24Won(stake)+' 대결을 수락했다. 30일 뒤 '+mp2DuelModeName(d.duel.mode)+'로 정산.','gold');
+  toast('⚔️ 판돈 대결 성사','good');
+  save(true); render(); mp2SyncNow();
+  mp2Later(function(){ if(v24Mp().room.id) v24MpOpen(); },120);
+}
+function mp2DuelDecline(uid){
+  var d=mp2(); if(!d.duelIn[uid]) return;
+  delete d.duelIn[uid];
+  mp2PushAct(uid,'duel_no',0,{});
+  pushLog('⚔️ 판돈 대결 신청을 거절했다.','');
+  toast('거절했습니다','');
+  save(true); render(); mp2SyncNow();
+  mp2Later(function(){ if(v24Mp().room.id) v24MpOpen(); },120);
+}
+function mp2DuelCancel(uid){
+  var d=mp2(), du=d.duel;
+  if(!du||String(du.opp)!==String(uid)) return;
+  d.duel=null;
+  mp2PushAct(uid,'duel_no',0,{});
+  pushLog('⚔️ 판돈 대결 신청을 취소했다.','');
+  toast('신청을 취소했습니다','');
+  save(true); render(); mp2SyncNow();
+  mp2Later(function(){ if(v24Mp().room.id) v24MpOpen(); },120);
+}
+function mp2DuelForfeit(uid){
+  var d=mp2(), du=d.duel;
+  if(!du||!du.opp) return;
+  var p=mp2Peer(du.opp), nm=p?String(p.name||'친구'):'친구';
+  var stake=Math.round(num(du.stake));
+  var pay=Math.min(stake, Math.max(0,Math.round(num(S.cash))));
+  if(pay>0) cashMove('⚔️ 판돈 대결 기권 · '+nm, -pay);
+  d.duelL=Math.round(num(d.duelL))+1;
+  d.duelH.push({opp:String(du.opp), name:nm, win:0, stake:stake, t:S.turn});
+  mp2PushAct(du.opp,'duel_end',stake,{win:1, forfeit:1});
+  mp2News('🏳️ '+v24MpMe().name+' 판돈 대결 기권 · '+nm+' 승리 '+v24Won(stake),'duel');
+  pushLog('🏳️ 판돈 대결 기권 — '+v24Won(pay)+' 몰수.','bad');
+  d.duel=null;
+  toast('🏳️ 기권 · 판돈 몰수','bad');
+  save(true); render(); mp2SyncNow();
+  mp2Later(function(){ if(v24Mp().room.id) v24MpOpen(); },120);
+}
+function mp2DuelSettle(){
+  var d=mp2(), du=d.duel; if(!du||!du.opp) return;
+  var p=mp2Peer(du.opp), nm=p?String(p.name||'친구'):'친구';
+  var stake=Math.round(num(du.stake));
+  var myNw=Math.round(netWorth()), opNw=p?Math.round(num(p.nw)):0;
+  var win;
+  if(String(du.mode)==='nw'){ win=myNw>=opNw; }
+  else { win=mp2GrowthPct(myNw,du.base)>=mp2GrowthPct(opNw,du.oppBase); }
+  if(win){ cashMove('⚔️ 판돈 대결 승리 · '+nm, stake); d.duelW=Math.round(num(d.duelW))+1; }
+  else { var pay=Math.min(stake, Math.max(0,Math.round(num(S.cash)))); if(pay>0) cashMove('⚔️ 판돈 대결 패배 · '+nm, -pay); d.duelL=Math.round(num(d.duelL))+1; }
+  d.duelH.push({opp:String(du.opp), name:nm, win:win?1:0, stake:stake, t:S.turn});
+  if(d.duelH.length>20) d.duelH=d.duelH.slice(-20);
+  mp2PushAct(du.opp,'duel_end',stake,{win:win?1:0});
+  mp2News((win?'🏆 ':'💀 ')+v24MpMe().name+' vs '+nm+' 판돈 대결 '+(win?'승리':'패배')+' · '+v24Won(stake),'duel');
+  mp2ChatAdd((win?'🏆 ':'💀 ')+'판돈 대결 결과 — '+(win?'승리':'패배')+' · '+v24Won(stake));
+  pushLog((win?'🏆 ':'💀 ')+nm+'님과의 판돈 대결 '+(win?'승리 · +':'패배 · -')+v24Won(stake),win?'gold':'bad');
+  d.duel=null;
+  save(true);
+  try{ mp2SyncNow(); }catch(e){}
+  if(HAS_DOM){ toast((win?'🏆 판돈 대결 승리 +':'💀 판돈 대결 패배 -')+v24Won(stake),win?'good':'bad'); render(); }
+}
+function mp2DuelCheck(){
+  var d=mp2(), du=d.duel; if(!du||!du.opp) return;
+  if(!num(du.due)) return;
+  if(String(du.status)==='on'&&S.turn>=num(du.due)){
+    /* 정산은 한 명만 — uid가 작은 쪽이 정산하고 결과를 방에 올린다(동시 정산 방지) */
+    var me=String(v24MpUid()), op=String(du.opp);
+    if(me<=op || S.turn>=num(du.due)+2) mp2DuelSettle();
+    return;
+  }
+  if(String(du.status)==='sent'&&S.turn>num(du.due)){ d.duel=null; pushLog('⚔️ 판돈 대결 신청이 만료됐다.',''); }
+}
+function mp2Taunt(uid){
+  var p=mp2Peer(uid); if(!p){ toast('상대를 찾을 수 없습니다','bad'); return; }
+  var d=mp2(), nm=String(p.name||'친구');
+  if(mp2BurnLeft(uid)>0){ toast('이미 선전포고 중입니다 (D-'+mp2BurnLeft(uid)+')','bad'); return; }
+  d.burn[uid]=S.turn+30;
+  mp2PushAct(uid,'taunt',0,{});
+  mp2News('🔥 '+v24MpMe().name+' → '+nm+' 선전포고! "30일 안에 내가 이긴다"','taunt');
+  mp2ChatAdd('🔥 '+nm+'님에게 선전포고했습니다! 30일 안에 내가 이깁니다.');
+  addBuff('선전포고 · 매출 +5%',0.05,30,-0.02,'mp');
+  S.stats.stress=clamp(num(S.stats.stress)+2,0,100);
+  pushLog('🔥 '+nm+'님에게 선전포고 — 30일 매출 +5% · 스트레스 +2. 맞불을 맞으면 +8%.','bad');
+  toast('🔥 선전포고 완료 · 매출 +5%','good');
+  save(true); render(); mp2SyncNow();
+  mp2Later(function(){ if(v24Mp().room.id) v24MpOpen(); },120);
+}
+function mp2Counter(uid){
+  var p=mp2Peer(uid); if(!p){ toast('상대를 찾을 수 없습니다','bad'); return; }
+  var d=mp2(), nm=String(p.name||'친구');
+  d.burn[uid]=S.turn+30;
+  mp2PushAct(uid,'counter',0,{});
+  mp2News('🔥🔥 '+v24MpMe().name+' ↔ '+nm+' 맞불 · 양쪽 매출 +8% 경쟁 시너지','taunt');
+  mp2ChatAdd('🔥 '+nm+'님 도발에 맞불을 놓았습니다! 매출 +8%.');
+  addBuff('맞불 경쟁 시너지 · 매출 +8%',0.08,30,-0.02,'mp');
+  S.stats.stress=clamp(num(S.stats.stress)+3,0,100);
+  S.dark.risk=clamp(num(S.dark.risk)+2,0,100);
+  pushLog('🔥 '+nm+'님에게 맞불 — 30일 양쪽 매출 +8% · 스트레스 +3 · 수사망 +2.','bad');
+  toast('🔥 맞불 완료 · 매출 +8%','good');
+  save(true); render(); mp2SyncNow();
+  mp2Later(function(){ if(v24Mp().room.id) v24MpOpen(); },120);
+}
 /* ---------------- 카드 + 라우터 ---------------- */
 function mp2Card(){
   var m=v24Mp();
@@ -31511,7 +31829,19 @@ v24Act=function(a,id,q){
     case 'mp2_chat_send': mp2ChatSend(); return true;
     case 'mp2_amt': (function(){ var p=String(id||'').split(':'); mp2AmtOpen(p[0],p[1]); })(); return true;
     case 'mp2_amt_pick': (function(){ var p=String(id||'').split(':'); var el=document.getElementById('mp2Amt'); if(el) el.value=p[2]; })(); return true;
-    case 'mp2_loan_rate': UI.mp2rate=parseFloat(q)||0.12; toast('연 '+Math.round((parseFloat(q)||0.12)*100)+'% 설정',''); return true;
+    case 'mp2_loan_rate': (function(){ var rr=parseFloat(id); if(!isFinite(rr)) rr=parseFloat(q); if(!isFinite(rr)||rr<=0) rr=0.12; UI.mp2rate=rr; var cel=(typeof document!=='undefined')?document.getElementById('mp2Amt'):null; var keep=cel?String(cel.value||''):''; if(UI.mp2amt&&UI.mp2amt.uid) mp2AmtOpen(UI.mp2amt.kind,UI.mp2amt.uid,null,keep); toast('연 '+Math.round(rr*100)+'% 설정','good'); })(); return true;
+    case 'mp2_ma_mode': (function(){ UI.mp2maMode=(String(id)==='hostile'?'hostile':'friendly'); if(UI.mp2amt&&UI.mp2amt.uid) mp2AmtOpen('ma',UI.mp2amt.uid,UI.mp2maMode); })(); return true;
+    case 'mp2_friend': mp2FriendPanel(id); return true;
+    case 'mp2_duel_open': mp2DuelOpen(id); return true;
+    case 'mp2_duel_mode': (function(){ UI.mp2duelMode=(String(id)==='nw'?'nw':'growth'); var de=(typeof document!=='undefined')?document.getElementById('mp2DuelStake'):null; if(UI.mp2duelUid) mp2DuelOpen(UI.mp2duelUid,de?de.value:''); })(); return true;
+    case 'mp2_duel_stake': (function(){ var de2=document.getElementById('mp2DuelStake'); if(de2) de2.value=mp2NumTxt(id); })(); return true;
+    case 'mp2_duel_send': mp2DuelSend(id); return true;
+    case 'mp2_duel_ok': mp2DuelAccept(id); return true;
+    case 'mp2_duel_no': mp2DuelDecline(id); return true;
+    case 'mp2_duel_cancel': mp2DuelCancel(id); return true;
+    case 'mp2_duel_forfeit': mp2DuelForfeit(id); return true;
+    case 'mp2_taunt': mp2Taunt(id); return true;
+    case 'mp2_counter': mp2Counter(id); return true;
     case 'mp2_go': (function(){ var p=String(id||'').split(':'); mp2Go(p[0],p[1]); })(); return true;
     case 'mp2_act': (function(){ var p=String(id||'').split(':'); mp2Act(p[0],p[1]); })(); return true;
     case 'mp2_ma_ok': mp2Act('ma_ok',id); return true;
@@ -31761,7 +32091,8 @@ if(typeof globalThis!=='undefined'){
     cwBondMark:cwBondMark, cwCut:cwCut, cwCrisis:cwCrisis, cwBondTick:cwBondTick, cw2Act:cw2Act,
     v27:true, mp2:mp2, mp2D:mp2D, mp2Norm:mp2Norm, mp2Lobby:mp2Lobby, mp2Card:mp2Card, mp2TitleBadge:mp2TitleBadge,
     mp2Online:mp2Online, mp2Others:mp2Others, mp2InviteUrl:mp2InviteUrl, mp2CopyInvite:mp2CopyInvite,
-    mp2ChatAdd:mp2ChatAdd, mp2ChatSend:mp2ChatSend, mp2Act:mp2Act, mp2Go:mp2Go, mp2AmtOpen:mp2AmtOpen,
+    mp2ChatAdd:mp2ChatAdd, mp2ChatSend:mp2ChatSend, mp2Act:mp2Act, mp2Go:mp2Go, mp2AmtOpen:mp2AmtOpen, mp2FriendPanel:mp2FriendPanel, mp2Score:mp2Score, mp2DuelCard:mp2DuelCard,
+    mp2DuelOpen:mp2DuelOpen, mp2DuelSend:mp2DuelSend, mp2DuelAccept:mp2DuelAccept, mp2DuelSettle:mp2DuelSettle, mp2Taunt:mp2Taunt, mp2Counter:mp2Counter,
     mp2ActIn:mp2ActIn, mp2Tick:mp2Tick, mp2TransferReceipt:mp2TransferReceipt, mp2News:mp2News, mp2TradeNews:mp2TradeNews,
     mp2PushAct:mp2PushAct, mp2ApplyAfter:mp2ApplyAfter, mp2ApplyBefore:mp2ApplyBefore,
     giftMembers:giftMembers, giftFriends:giftFriends, giftMoneyGo:giftMoneyGo, giftHouseGo:giftHouseGo, giftRec:giftRec,
@@ -31785,45 +32116,6 @@ if(typeof globalThis!=='undefined'){
     v24MpPeerAct:v24MpPeerAct, v24MpOpen:v24MpOpen, v24MpMe:v24MpMe, v24MpNews:v24MpNews, v24MpMergeRoom:v24MpMergeRoom, v24MpApplyRoom:v24MpApplyRoom
   };
 }
-})();
-</script>
-
-<script>
-/* 인생 타이쿤 웹앱 래퍼 — IndexedDB 이중 백업 (게임 저장 훅 연동) */
-(function(){
-  var DBN='lt_backup_idb', STN='kv';
-  function openDB(cb){
-    try{
-      var req=indexedDB.open(DBN,1);
-      req.onupgradeneeded=function(){ try{ req.result.createObjectStore(STN); }catch(e){} };
-      req.onsuccess=function(){ cb(req.result); };
-      req.onerror=function(){};
-    }catch(e){}
-  }
-  function idbSet(k,v){
-    openDB(function(db){ try{ var tx=db.transaction(STN,'readwrite'); tx.objectStore(STN).put(v,k); }catch(e){} });
-  }
-  function idbGet(k,cb){
-    openDB(function(db){ try{ var tx=db.transaction(STN,'readonly'); var g=tx.objectStore(STN).get(k); g.onsuccess=function(){ cb(g.result||null); }; g.onerror=function(){ cb(null); }; }catch(e){ cb(null); } });
-  }
-  window.__ltIdb={set:idbSet, get:idbGet, ready:true};
-  window.__ltMirror=function(k,v){ if(!window.indexedDB) return; idbSet(k,v); };
-  try{
-    var ua=navigator.userAgent||"";
-    if(/KAKAOTALK|Instagram|NAVER\(|FBAN|FBAV|Line\//i.test(ua)){
-      window.addEventListener("DOMContentLoaded",function(){
-        var bar=document.createElement("div");
-        bar.style.cssText="position:fixed;top:0;left:0;right:0;z-index:99999;background:#b91c1c;color:#fff;font-size:12px;line-height:1.4;padding:8px 34px 8px 12px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.35)";
-        bar.innerHTML="⚠️ 카톡/앱 내 브라우저는 닫으면 저장이 날아갈 수 있어요! 오른쪽 아래 <b>··· → 다른 브라우저(Safari/Chrome)로 열기</b>를 눌러 주세요.";
-        var x=document.createElement("button");
-        x.textContent="✕";
-        x.style.cssText="position:absolute;right:8px;top:6px;background:none;border:none;color:#fff;font-size:15px;cursor:pointer";
-        x.onclick=function(){ bar.remove(); };
-        bar.appendChild(x);
-        document.body.appendChild(bar);
-      });
-    }
-  }catch(e){}
 })();
 </script>
 </body>
