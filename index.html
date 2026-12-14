@@ -31024,15 +31024,13 @@ function mp2ActIn(a){
     if(HAS_DOM) toast('🏢 '+nm+'님 인수 제안','');
   } else if(a.kind==='ma_ok'){
     var price=Math.round(num(a.amt));
-    if(num(S.cash)<price){
-      pushLog('🏢 '+nm+'님 인수 수락 — 현금이 부족해 대금을 지급하지 못했다.','bad');
-    } else {
-      cashMove('친구 회사 인수 · '+nm, -price);
-      d.subs[a.from]={name:nm+' 그룹', price:price, t:S.turn};
-      pushLog('🏢 '+nm+'님 회사를 '+v24Won(price)+'에 인수했다. 매달 배당을 받는다.','gold');
-      mp2News('🏢 '+nm+'님 회사 인수 완료 · '+v24Won(price),'ma');
-      addBuff('계열사 편입 시너지', 0.08, 60, 0, 'mp');
-    }
+    var payNow=Math.min(price, Math.max(0,Math.round(num(S.cash))));
+    if(payNow>0) cashMove('친구 회사 인수 · '+nm, -payNow);
+    d.subs[a.from]={name:nm+' 그룹', price:price, t:S.turn};
+    pushLog('🏢 '+nm+'님 회사를 '+v24Won(price)+'에 인수했다. 매달 배당을 받는다.'+(payNow<price?' (현금 부족으로 '+v24Won(price-payNow)+' 미지급)':''),'gold');
+    mp2News('🏢 '+nm+'님 회사 인수 완료 · '+v24Won(price),'ma');
+    addBuff('계열사 편입 시너지', 0.08, 60, 0, 'mp');
+    if(HAS_DOM) toast('🏢 '+nm+'님 회사 인수 완료','good');
   } else if(a.kind==='ma_no'){
     delete d.offers[a.from];
     pushLog('🏢 '+nm+'님이 인수 제안을 거절했다.','');
@@ -31339,7 +31337,7 @@ function mp2NumTxt(v){ var n=Math.max(0,v24Int(v)); return String(n).replace(/\B
 function mp2AmtOpen(kind,uid,mode,keepVal){
   var p=mp2Peer(uid); if(!p) return;
   if(kind==='hostile') UI.mp2maMode='hostile';
-  if(kind==='ma'&&mode) UI.mp2maMode=(String(mode)==='hostile'?'hostile':'friendly');
+  else if(kind==='ma') UI.mp2maMode=mode?(String(mode)==='hostile'?'hostile':'friendly'):'friendly';
   var hostile=(kind==='hostile')||(kind==='ma'&&UI.mp2maMode==='hostile');
   var key=hostile?'hostile':kind;
   UI.mp2amt={kind:key, uid:String(uid)};
