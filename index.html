@@ -4601,6 +4601,7 @@ function renderStock(){
       h+='<span class="k">평가 금액</span><span class="v mono">'+won(val)+'</span>';
       h+='<span class="k">평가 손익</span><span class="v mono '+(pnl>=0?'pos':'neg')+'">'+(hh.qty?((pnl>=0?'+':'')+won(pnl)+' ('+(hh.avg?(pnl/(hh.qty*hh.avg)*100).toFixed(1):'0')+'%)'):'-')+'</span>';
       h+='<span class="k">최근 고가 / 저가</span><span class="v mono">'+Math.max.apply(null,o.hist.slice(-12)).toLocaleString('ko-KR')+' / '+Math.min.apply(null,o.hist.slice(-12)).toLocaleString('ko-KR')+'</span>';
+      h+='<span class="k">시가총액</span><span class="v mono">'+wonT(stockCap(d.id))+'</span>';
       h+='</div>';
       h+='<div class="buysell"><span class="lbl">매수</span>';
       [1,5,10,'max'].forEach(function(q){
@@ -4613,7 +4614,14 @@ function renderStock(){
         var ok=hh.qty>0&&(q==='all'||hh.qty>=q);
         h+='<button class="btn bs-sell" data-a="sell" data-id="'+d.id+'" data-q="'+q+'"'+(ok?'':' disabled')+'>'+(q==='all'?'전량':'-'+q)+'</button>';
       });
-      h+='</div></div>';
+      h+='</div>';
+      /* 금액으로 매수 — 몇 조 단위 큰 주문의 시장 충격을 직접 볼 수 있다 */
+      h+='<div class="buysell" style="margin-top:5px"><span class="lbl">금액</span>';
+      h+='<input class="ginput" id="stkAmt_'+d.id+'" inputmode="numeric" placeholder="금액(원)" style="flex:1 1 0;min-width:0;height:27px;font-size:11px;text-align:right;padding:0 7px">';
+      h+='<button class="btn bs-buy" data-a="sbuy_amt" data-id="'+d.id+'" style="flex:0 0 auto;padding:0 9px">매수</button>';
+      h+='</div>';
+      h+='<div class="mut" style="font-size:9px;line-height:1.45;margin-top:3px">시가총액 '+wonT(stockCap(d.id))+' · 큰 금액을 한 번에 사고팜면 체결가와 호가가 함께 움직입니다 (최대 ±32%). 즉시 되팔면 충격이 그대로 되돌아와 차익이 남지 않습니다.</div>';
+      h+='</div>';
     }
     h+='</div>';
   });
@@ -7921,14 +7929,41 @@ function buyStock(id,q){
   for(i=0;i<STOCKS.length;i++){ if(STOCKS[i].id===id) d=STOCKS[i]; }
   if(!d) return;
   var o=S.stocks[id], h=S.hold[id];
-  var cnt=q==='max'?Math.floor(S.cash/o.price):parseInt(q,10);
+  var px=Math.max(500,num(o.price));
+  var cap=stockCap(id);
+  var cnt;
+  if(q==='max'){
+    cnt=Math.floor(num(S.cash)/px);
+    /* 충격이 붙은 체결가로도 현금 안에 들어오도록 수량을 줄인다 */
+    for(var g=0;g<40&&cnt>0;g++){
+      var c0=Math.round(cnt*px*(1+pxImpact(cnt*px,cap)/2));
+      if(c0<=num(S.cash)) break;
+      var nxt=Math.floor(cnt*num(S.cash)/Math.max(1,c0));
+      cnt=(nxt>0&&nxt<cnt)?nxt:cnt-1;
+    }
+  } else cnt=parseInt(q,10)||0;
   if(!(cnt>0)){ toast('현금이 부족합니다','bad'); return; }
-  var cost=cnt*o.price;
-  if(cost>S.cash){ toast('현금이 부족합니다','bad'); return; }
+  var amt=cnt*px;
+  var imp=pxImpact(amt,cap);
+  var fill=px*(1+imp/2);
+  var cost=Math.round(cnt*fill);
+  if(cost>num(S.cash)){ toast('현금이 부족합니다 (시장 충격 포함)','bad'); return; }
   h.avg=(h.avg*h.qty+cost)/(h.qty+cnt);
   h.qty+=cnt; cashMove('주식 매수 ('+d.name+')', -cost);
-  toast(d.name+' '+cnt+'주 매수 · '+won(cost),'good');
+  /* 시장 충격 — 대량 매수는 호가를 즉시 끌어올린다 */
+  if(imp>0){
+    o.prev=Math.round(px);
+    o.price=Math.max(500,Math.round(px*(1+imp)/10)*10);
+    if(!Array.isArray(o.hist)) o.hist=[];
+    o.hist.push(o.price); if(o.hist.length>40) o.hist.shift();
+  }
+  toast(d.name+' '+cnt+'주 매수 · '+won(cost)+(imp>=0.005?' (호가 +'+pxImpPct(imp)+'%)':''),'good');
+  if(imp>=0.02){
+    pushLog('📈 대량 매수세 유입으로 '+d.name+' 주가 급등! +'+pxImpPct(imp)+'%','gold');
+    if(imp>=0.05) pushNews('📈 '+d.name+' 주가 급등','대량 매수세 유입 — '+won(cost)+' 물량이 호가를 +'+pxImpPct(imp)+'% 끌어올렸다. 친구 월드의 같은 시세에도 즉시 반영된다.','good','시세');
+  }
   save(true); render();
+  if(imp>=0.002){ try{ mp2EconTouch(); mp2TradeNews(id,'buy',cost,imp); if(v24Mp().room.id) v24MpSync(false); }catch(e){} }
 }
 function sellStock(id,q){
   var d=null,i;
@@ -7939,12 +7974,29 @@ function sellStock(id,q){
   var cnt=q==='all'?h.qty:parseInt(q,10);
   if(cnt>h.qty) cnt=h.qty;
   if(cnt<=0) return;
-  var gain=(o.price-h.avg)*cnt;
-  cashMove('주식 매도 ('+d.name+')', cnt*o.price); S.realized+=gain;
+  var px=Math.max(500,num(o.price));
+  var cap=stockCap(id);
+  var imp=pxImpact(cnt*px,cap);
+  var fill=px*(1-imp/2);
+  var proceeds=Math.round(cnt*fill);
+  var gain=Math.round((fill-h.avg)*cnt);
+  cashMove('주식 매도 ('+d.name+')', proceeds); S.realized+=gain;
   h.qty-=cnt;
   if(h.qty===0) h.avg=0;
-  toast(d.name+' '+cnt+'주 매도 · '+won(cnt*o.price)+(gain>=0?' (+'+won(gain)+')':' ('+won(gain)+')'),gain>=0?'good':'bad');
+  /* 시장 충격 — 전량·대량 매도는 호가를 즉시 끌어내린다 */
+  if(imp>0){
+    o.prev=Math.round(px);
+    o.price=Math.max(500,Math.round(px*(1-imp)/10)*10);
+    if(!Array.isArray(o.hist)) o.hist=[];
+    o.hist.push(o.price); if(o.hist.length>40) o.hist.shift();
+  }
+  toast(d.name+' '+cnt+'주 매도 · '+won(proceeds)+(gain>=0?' (+'+won(gain)+')':' ('+won(gain)+')')+(imp>=0.005?' · 호가 -'+pxImpPct(imp)+'%':''),gain>=0?'good':'bad');
+  if(imp>=0.02){
+    pushLog('📉 대량 매도 출회로 '+d.name+' 주가 급락! -'+pxImpPct(imp)+'%','bad');
+    if(imp>=0.05) pushNews('📉 '+d.name+' 주가 급락','대량 매도 출회 — '+won(cnt*px)+' 물량이 호가를 -'+pxImpPct(imp)+'% 끌어내렸다. 친구 월드의 같은 시세에도 즉시 반영된다.','bad','시세');
+  }
   save(true); render();
+  if(imp>=0.002){ try{ mp2EconTouch(); mp2TradeNews(id,'sell',Math.round(cnt*px),imp); if(v24Mp().room.id) v24MpSync(false); }catch(e){} }
 }
 function stepStocks(){
   var news=null;
@@ -13674,7 +13726,9 @@ function phHome(){
   h+='<button class="ph-app" data-a="ph_open" data-id="estate"><span class="ic">🏢</span><span>부동산</span></button>';
   h+='<button class="ph-app" data-a="ph_open" data-id="news"><span class="ic">📰</span><span>뉴스</span></button>';
   var __mpn=Object.keys(v24Mp().players||{}).length;
-  h+='<button class="ph-app" data-a="v24_mp_open"><span class="ic">🌐'+(__mpn>1?'<i class="ph-badge">'+__mpn+'</i>':'')+'</span><span>친구 월드</span></button>';
+  var __raidn=(function(){ try{ return Object.keys(mp2().raidIn||{}).length; }catch(e){ return 0; } })();
+  h+='<button class="ph-app" data-a="ph_open" data-id="online"><span class="ic">🌐'+((__raidn)?'<i class="ph-badge" style="background:#ef4444">!':(__mpn>1?'<i class="ph-badge">'+__mpn+'</i>':''))+'</span><span>온라인 친구</span></button>';
+  h+='<button class="ph-app" data-a="v24_mp_open"><span class="ic">🌍'+(__mpn>1?'<i class="ph-badge">'+__mpn+'</i>':'')+'</span><span>친구 월드</span></button>';
   h+='<button class="ph-app" data-a="ph_open" data-id="company"><span class="ic">📈</span><span>내 회사</span></button>';
   h+='<button class="ph-app" data-a="ph_open" data-id="auction"><span class="ic">🔨</span><span>경매</span></button>';
   h+='<button class="ph-app" data-a="ph_open" data-id="vip"><span class="ic">🤝</span><span>인맥</span></button>';
@@ -13687,6 +13741,7 @@ function phHome(){
   h+='</div>';
   h+='<div class="ph-widget"><div class="ph-sec" style="border-top:0;padding-top:0;margin-top:4px"><span>오늘의 요약</span><span>'+esc(dateShort(S.turn))+'</span></div>';
   h+='<div class="ph-row"><span>경기</span><span class="r">'+esc(econLabel())+'</span></div>';
+  if(S.mpJob) h+='<div class="ph-row"><span>🏢 재직 중</span><span class="r">'+esc((S.mpJob.group||S.mpJob.bossName)+' '+mp2DeptName(S.mpJob.dept)+' · '+mp2RoleName(S.mpJob.lv))+'</span></div>';
   h+='<div class="ph-row"><span>이번 달 고정비</span><span class="r ph-neg">-'+won(fixedCostSum())+'</span></div>';
   h+='<div class="ph-row"><span>안 읽은 연락</span><span class="r">'+(un?un+'건':'없음')+'</span></div>';
   h+='<div class="ph-row"><span>계열사 · 매장</span><span class="r">'+bizList().length+'곳 · '+totalStores()+'개</span></div>';
@@ -13844,7 +13899,7 @@ function phNews(){
 function openPhone(){
   if(!HAS_DOM) return;
   msgEnsure(); msgUnreadTotal();
-  var ph=['home','me','msg','chat','bank','estate','news','company','auction','vip','fx','honor','rank','ladder','dark','contacts'].indexOf(UI.ph)>=0?UI.ph:'home';
+  var ph=['home','me','msg','chat','bank','estate','news','company','auction','vip','fx','honor','rank','ladder','dark','contacts','online'].indexOf(UI.ph)>=0?UI.ph:'home';
   var body='<div class="phone"><div class="ph-screen">'+phStatus();
   if(ph==='msg') body+=phMsgList();
   else if(ph==='chat') body+=phChat(UI.msgId);
@@ -13861,6 +13916,7 @@ function openPhone(){
   else if(ph==='ladder') body+=phLadder();
   else if(ph==='dark') body+=phDark();
   else if(ph==='me') body+=phMe();
+  else if(ph==='online') body+=phOnline();
   else body+=phHome();
   body+='</div></div>';
   var foot=(ph==='home')?mbtn('닫기','close','pri'):'<button class="btn ghost" data-a="ph_home">홈</button>'+mbtn('닫기','close','pri');
@@ -21834,14 +21890,31 @@ function coinBuy(id,amt,quiet){
   if(!(amt>0)){ if(!quiet) toast('매수 금액을 입력하세요','bad'); return false; }
   if(amt<10000){ if(!quiet) toast('최소 1만원부터 매수할 수 있습니다','bad'); return false; }
   if(num(S.cash)<amt){ if(!quiet) toast('현금이 부족합니다 · '+won(S.cash),'bad'); return false; }
+  /* 시장 충격 — 대량 매수는 체결가도 호가도 즉시 밀어 울린다 */
+  var imp=pxImpact(amt,coinCap(id));
+  var fill=price*(1+imp/2);
   var fee=Math.round(amt*num(c.fee));
-  var qty=(amt-fee)/price;
+  var qty=(amt-fee)/fill;
   var h=coinHold(id);
   h.qty=Math.round((num(h.qty)+qty)*100000000)/100000000;
   h.cost=Math.round(num(h.cost)+amt);
   c.trades=Math.round(num(c.trades))+1;
+  if(imp>0){
+    if(!c.prev||typeof c.prev!=='object') c.prev={};
+    c.prev[id]=Math.round(price*100)/100;
+    c.price[id]=Math.max(0.0001,Math.round(price*(1+imp)*100)/100);
+    if(!c.hist||typeof c.hist!=='object') c.hist={};
+    var hb=Array.isArray(c.hist[id])?c.hist[id]:[];
+    hb.push(c.price[id]); if(hb.length>60) hb=hb.slice(-60);
+    c.hist[id]=hb;
+  }
   cashMove('🪙 '+d.name+' 매수',-amt);
-  if(!quiet) toast(d.name+' 매수 · '+fmtQty(qty)+' '+d.sym,'good');
+  if(!quiet) toast(d.name+' 매수 · '+fmtQty(qty)+' '+d.sym+(imp>=0.005?' · 호가 +'+pxImpPct(imp)+'%':''),'good');
+  if(imp>=0.02){
+    pushLog('📈 대량 매수세 유입으로 '+d.name+' 가격 급등! +'+pxImpPct(imp)+'%','gold');
+    if(imp>=0.05) pushNews('📈 '+d.name+' 급등','대량 매수세 유입 — '+won(amt)+' 주문이 호가를 +'+pxImpPct(imp)+'% 끌어올렸다.','good','시세');
+  }
+  if(imp>=0.002) mp2MarketPush();
   return true;
 }
 function fmtQty(q){
@@ -21858,7 +21931,10 @@ function coinSell(id,pct,quiet){
   pct=clamp(num(pct),0,100);
   var qty=pct>=100?num(h.qty):Math.floor(num(h.qty)*pct)/100;
   if(!(qty>0)){ if(!quiet) toast('매도 수량이 0입니다','bad'); return false; }
-  var gross=qty*num(c.price[id]);
+  var px=num(c.price[id]);
+  var imp=pxImpact(qty*px,coinCap(id));
+  var fill=px*(1-imp/2);
+  var gross=qty*fill;
   var fee=Math.round(gross*num(c.fee));
   var net=gross-fee;
   var avg=num(h.qty)>0?num(h.cost)/num(h.qty):0;
@@ -21868,8 +21944,22 @@ function coinSell(id,pct,quiet){
   if(h.qty<=0.00000001){ h.qty=0; h.cost=0; }
   c.realized=Math.round(num(c.realized)+(net-costPart));
   c.trades=Math.round(num(c.trades))+1;
+  if(imp>0){
+    if(!c.prev||typeof c.prev!=='object') c.prev={};
+    c.prev[id]=Math.round(px*100)/100;
+    c.price[id]=Math.max(0.0001,Math.round(px*(1-imp)*100)/100);
+    if(!c.hist||typeof c.hist!=='object') c.hist={};
+    var hb=Array.isArray(c.hist[id])?c.hist[id]:[];
+    hb.push(c.price[id]); if(hb.length>60) hb=hb.slice(-60);
+    c.hist[id]=hb;
+  }
   cashMove('🪙 '+d.name+' 매도',Math.round(net));
-  if(!quiet) toast(d.name+' 매도 · +'+won(net)+(net-costPart>=0?' (이익 '+won(net-costPart)+')':' (손실 '+won(-(net-costPart))+')'),net>=costPart?'good':'bad');
+  if(!quiet) toast(d.name+' 매도 · +'+won(net)+(net-costPart>=0?' (이익 '+won(net-costPart)+')':' (손실 '+won(-(net-costPart))+')')+(imp>=0.005?' · 호가 -'+pxImpPct(imp)+'%':''),net>=costPart?'good':'bad');
+  if(imp>=0.02){
+    pushLog('📉 대량 매도 출회로 '+d.name+' 가격 급락! -'+pxImpPct(imp)+'%','bad');
+    if(imp>=0.05) pushNews('📉 '+d.name+' 급락','대량 매도 출회 — '+won(gross)+' 물량이 호가를 -'+pxImpPct(imp)+'% 끌어내렸다.','bad','시세');
+  }
+  if(imp>=0.002) mp2MarketPush();
   return true;
 }
 function coinOpenModal(id){
@@ -21888,11 +21978,13 @@ function coinOpenModal(id){
   body+='<div class="kv"><span class="k">평가 금액</span><span class="v mono">'+won(val)+'</span></div>';
   body+='<div class="kv"><span class="k">평가 손익</span><span class="v mono '+(pnl>=0?'pos':'neg')+'">'+(num(h.qty)>0?((pnl>=0?'+':'')+won(pnl)+' ('+(num(h.cost)>0?(pnl/num(h.cost)*100).toFixed(1):'0')+'%)'):'-')+'</span></div>';
   body+='<div class="kv"><span class="k">주문 가능 현금</span><span class="v mono">'+won(S.cash)+'</span></div>';
+  body+='<div class="kv"><span class="k">시가총액</span><span class="v mono">'+wonT(coinCap(id))+'</span></div>';
   /* 슬라이더 */
   var pct=clamp(num(UI.coinPct||25),0,100);
   var amt=v22Round(num(S.cash)*pct/100);
   body+='<div class="v22range-wrap">';
   body+='<div class="v22range-head"><span>매수 금액</span><b class="mono" id="v22RangeAmt">'+won(amt)+'</b></div>';
+  body+='<div class="mut mono" id="v22Imp" style="font-size:9.5px;margin:-2px 0 5px">'+esc(coinImpText(id,amt))+'</div>';
   body+='<input class="v22range" id="v22Range" type="range" min="0" max="100" step="5" value="'+pct+'" data-id="'+id+'" aria-label="매수 비율" style="background:linear-gradient(90deg,var(--gold) 0%,var(--gold) '+pct+'%,var(--card2) '+pct+'%,var(--card2) 100%)">';
   body+='<div class="v22range-scale"><span>0%</span><span class="mono" id="v22RangePct">'+pct+'%</span><span>100%</span></div>';
   body+='<div class="v22quick">';
@@ -21902,7 +21994,7 @@ function coinOpenModal(id){
   body+='</div>';
   body+='<div class="v22trade"><button class="btn pri" data-a="v22_coin_buy" data-id="'+id+'">매수 · <span class="mono">'+won(amt)+'</span></button>';
   body+='<button class="btn dang" data-a="v22_coin_sell" data-id="'+id+'"'+(num(h.qty)>0?'':' disabled')+'>매도 · '+pct+'%</button></div>';
-  body+='<div class="mut" style="font-size:9.5px;line-height:1.45;margin-top:5px">수수료 0.15% · 매수는 현금 비율, 매도는 보유 수량 비율로 체결됩니다. 가격은 하루마다 움직입니다.</div>';
+  body+='<div class="mut" style="font-size:9.5px;line-height:1.45;margin-top:5px">수수료 0.15% · 매수는 현금 비율, 매도는 보유 수량 비율로 체결됩니다. 가격은 하루마다 움직이고, 시가총액 대비 큰 주문은 호가를 즉시 밀어 울립니다(내립니다).</div>';
   body+='</div>';
   body+='<div class="v22coin-note">'+esc(d.note)+'</div>';
   if(c.ev) body+='<div class="v22news'+(c.ev.tone==='bad'?' bad':'')+'"><b>🪙 '+esc(c.ev.t)+'</b><span>'+esc(c.ev.d)+'</span></div>';
@@ -21918,6 +22010,8 @@ function coinRangeInput(val,id){
   var a=v22El('v22RangeAmt'), p=v22El('v22RangePct');
   if(a) a.textContent=won(amt);
   if(p) p.textContent=UI.coinPct+'%';
+  var ii=v22El('v22Imp');
+  if(ii) ii.textContent=coinImpText(id,amt);
   var btns=document.querySelectorAll('.v22quick .v22q');
   for(var i=0;i<btns.length;i++){ btns[i].classList.toggle('on',Math.round(num(btns[i].getAttribute('data-q')))===UI.coinPct); }
   var el2=v22El('v22Range');
@@ -28624,7 +28718,8 @@ function v24RacePledge(id){
 ---------------------------------------------------------------- */
 function v24MpDefault(){
   return {room:{id:'',key:''}, uid:'', name:'', on:0, last:0, err:'', fail:0,
-    transfers:[], claimed:[], feed:[], players:{}, outbox:[], seq:0, seen:[]};
+    transfers:[], claimed:[], feed:[], players:{}, outbox:[], seq:0, seen:[],
+    co:{t:0,by:'',v:{}}, econ:{t:0,by:'',v:{}}};
 }
 var baseV24Norm8=v24Norm;
 v24Norm=function(v){
@@ -28651,6 +28746,8 @@ v24Norm=function(v){
   m.feed=m.feed.slice(0,40);
   m.seq=Math.max(0,Math.round(num(s.seq)));
   m.mp2=mp2Norm(s.mp2);
+  m.co=mp2LwwNorm(s.co);
+  m.econ=mp2LwwNorm(s.econ);
   d.mp=m;
   return d;
 };
@@ -28663,6 +28760,10 @@ v24=function(){
   if(!Array.isArray(v.mp.outbox)) v.mp.outbox=[];
   if(!Array.isArray(v.mp.claimed)) v.mp.claimed=[];
   if(!v.mp.players||typeof v.mp.players!=='object') v.mp.players={};
+  if(!v.mp.co||typeof v.mp.co!=='object') v.mp.co=mp2LwwDefault();
+  if(!v.mp.co.v||typeof v.mp.co.v!=='object') v.mp.co.v={};
+  if(!v.mp.econ||typeof v.mp.econ!=='object') v.mp.econ=mp2LwwDefault();
+  if(!v.mp.econ.v||typeof v.mp.econ.v!=='object') v.mp.econ.v={};
   return v;
 };
 function v24Mp(){ return v24().mp; }
@@ -28681,9 +28782,13 @@ function v24MpTitle(){
   return '대표';
 }
 function v24MpMe(){
+  /* gv = 내 그룹 가치(재계 순위에 그대로 쓰이는 값) — 양쪽 화면의 순위표가 같은 숫자를 쓰도록 함께 보낸다 */
+  var gv=0, gp=0;
+  try{ gv=Math.round(rkMyValue()); gp=Math.round(num(rkEnsure().p['me'])); }catch(e){ gv=0; gp=0; }
   return {uid:v24MpUid(), name:String(v24Mp().name||S.pname||'찬우').slice(0,16),
     group:String(S.hq?groupName():(bizList().length?bizList()[0].name:'')).slice(0,20),
     title:v24MpTitle(), nw:Math.round(netWorth()), cash:Math.round(num(S.cash)),
+    gv:Math.max(0,gv), gvp:Math.max(0,gp),
     biz:bizList().length, ts:Date.now(), pol:v24PolD().stage, sec:Math.round(num(S.stats.rep)), risk:Math.round(num(S.dark?S.dark.risk:0)),
     w:Math.round(num(mp2().duelW)), l:Math.round(num(mp2().duelL))};
 }
@@ -28695,6 +28800,11 @@ function v24MpFlash(msg,tone){
 }
 function v24MpApi(method,url,body,key){
   var opt={method:method, headers:{}};
+  /* GET 은 브라우저·CDN 캐시를 완전히 차단한다 (jsonstorage 는 cache-control: max-age=5 로 5초간 옛 응답을 준다) */
+  if(String(method||'').toUpperCase()==='GET'){
+    opt.cache='no-store';
+    url=url+(url.indexOf('?')<0?'?':'&')+'_='+Date.now()+Math.floor(Math.random()*1000);
+  }
   if(body!==undefined&&body!==null){ opt.headers['Content-Type']='application/json'; opt.body=JSON.stringify(body); }
   if(key) opt.headers['X-Bin-Key']=key;
   return fetch(url,opt).then(function(r){
@@ -28731,29 +28841,53 @@ function v24MpJoin(code){
   m.room={id:code.slice(0,i), key:code.slice(i+1)};
   v24MpSync(true);
 }
+/* 참가자 병합 — uid 별로 ts 가 더 새로운 기록을 남긴다.
+   방에 남아 있는 내 목록 + 서버에서 받은 목록을 합집합으로 유지하므로
+   오래된 캐시나 빈 players 를 받아도 상대가 사라지지 않는다. */
+function v24MpPlayersMerge(localP,remoteP,meRec){
+  var out={}, k, p;
+  function put(x){
+    if(!x||typeof x!=='object'||!x.uid) return;
+    var uid=String(x.uid).slice(0,24);
+    var cur=out[uid];
+    if(!cur||Math.round(num(x.ts))>=Math.round(num(cur.ts))) out[uid]=x;
+  }
+  if(remoteP&&typeof remoteP==='object'){ for(k in remoteP){ if(Object.prototype.hasOwnProperty.call(remoteP,k)) put(remoteP[k]); } }
+  if(localP&&typeof localP==='object'){ for(k in localP){ if(Object.prototype.hasOwnProperty.call(localP,k)) put(localP[k]); } }
+  var drop=[];
+  for(k in out){ if(out[k]&&(out[k].left||!out[k].uid)) drop.push(k); }
+  drop.forEach(function(x){ delete out[x]; });
+  if(meRec&&meRec.uid) out[String(meRec.uid)]=meRec;
+  return out;
+}
 function v24MpMergeRoom(local,remote){
   var m=v24Mp();
+  var me=v24MpMe();
   var out=remote&&typeof remote==='object'?remote:{app:'life-tycoon',v:25};
   if(!out.players||typeof out.players!=='object') out.players={};
   if(!Array.isArray(out.transfers)) out.transfers=[];
   if(!Array.isArray(out.feed)) out.feed=[];
-  out.players[v24MpUid()]=v24MpMe();
+  out.players=v24MpPlayersMerge(local?local.players:null,out.players,me);
   var seen={};
   out.transfers.forEach(function(t){ if(t&&t.id) seen[t.id]=1; });
   m.outbox.forEach(function(t){
     if(!t.id||seen[t.id]) return;
-    out.transfers.push({id:t.id, from:v24MpUid(), fromName:v24MpMe().name, to:t.to, amt:t.amt, t:t.t, note:'송금', claimed:[]});
+    out.transfers.push({id:t.id, from:me.uid, fromName:me.name, to:t.to, amt:t.amt, t:t.t, note:'송금', claimed:[]});
     seen[t.id]=1;
   });
-  if(out.transfers.length>120) out.transfers=out.transfers.slice(-120);
+  if(out.transfers.length>40) out.transfers=out.transfers.slice(-40);
   var fseen={};
   out.feed.forEach(function(f){ if(f&&f.id) fseen[f.id]=1; });
   m.feed.forEach(function(f){
     if(!f.id||fseen[f.id]) return;
-    out.feed.push({id:f.id, from:f.from||v24MpUid(), name:f.name||v24MpMe().name, txt:f.txt, t:f.t||Date.now(), kind:f.kind||''});
+    out.feed.push({id:f.id, from:f.from||me.uid, name:f.name||me.name, txt:f.txt, t:f.t||Date.now(), kind:f.kind||''});
     fseen[f.id]=1;
   });
-  if(out.feed.length>60) out.feed=out.feed.slice(-60);
+  if(out.feed.length>30) out.feed=out.feed.slice(-30);
+  /* 공유 재계 시장(room.co)·경제 시세(room.econ) — 최신 스냅샷으로 병합 */
+  try{ mp2SharedMerge(out); }catch(e){}
+  /* jsonstorage 무료 한도 100KB — 넘치면 오래된 기록부터 버린다 */
+  try{ out=mp2TrimRoom(out); }catch(e){}
   out.updated=Date.now();
   out.v=25;
   return out;
@@ -28776,7 +28910,9 @@ function v24MpClaim(room){
 }
 function v24MpApplyRoom(room){
   var m=v24Mp();
-  if(room&&room.players&&typeof room.players==='object') m.players=room.players;
+  /* 통째로 덮어쓰지 않고 ts 기준 병합 — 받은 목록에 없어도 내가 알던 참가자는 유지 */
+  if(room&&room.players&&typeof room.players==='object') m.players=v24MpPlayersMerge(m.players,room.players,v24MpMe());
+  try{ mp2SharedAdopt(room); }catch(e){}
   var got=v24MpClaim(room);
   if(room&&Array.isArray(room.feed)){
     var fseen={}; m.feed.forEach(function(f){ fseen[f.id]=1; });
@@ -28805,15 +28941,31 @@ function v24MpApplyRoom(room){
   }
   return room;
 }
+var MP2_SYNC_BUSY=0, MP2_SYNC_QUEUED=0, MP2_SYNC_AT=0;
 function v24MpSync(manual){
   var m=v24Mp();
   if(!m.room.id){ if(manual) toast('먼저 방을 만들거나 참가하세요','bad'); return; }
+  /* 동시 실행 락 — 자동 타이머(13초)와 수동/액션 직후 동기화가 겹쳐 GET->PUT 이 꼬이는 것을 막는다 */
+  if(MP2_SYNC_BUSY&&(Date.now()-MP2_SYNC_AT)<25000){ MP2_SYNC_QUEUED=manual?2:1; return; }
+  MP2_SYNC_BUSY=1; MP2_SYNC_AT=Date.now();
+  var fin=function(){
+    MP2_SYNC_BUSY=0; MP2_SYNC_AT=0;
+    var q=MP2_SYNC_QUEUED; MP2_SYNC_QUEUED=0;
+    if(q) mp2Later(function(){ if(v24Mp().room.id) v24MpSync(q===2); },120);
+  };
   var url='https://jsonstorage.com/'+encodeURIComponent(m.room.id);
   v24MpApi('GET',url,null,null).then(function(room){
-    var merged=v24MpMergeRoom(m,room);
+    v24MpMergeRoom(m,room);
     /* PUT 직전 한 번 더 최신을 읽어 병합 — 동시 접속 덮어쓰기 방지 */
     return v24MpApi('GET',url,null,null).then(function(fresh){
       var again=v24MpMergeRoom(m,fresh);
+      if(typeof Promise!=='undefined'){
+        return v24MpApi('PUT',url,again,m.room.key).catch(function(e){
+          /* 일시적 오류(5xx)는 한 번 더, 쓰기 제한(429)은 기다리지 않고 다음 주기에 맡긴다 */
+          if(String(e&&e.message||'').indexOf('429')>=0) throw e;
+          return new Promise(function(res){ setTimeout(function(){ res(v24MpApi('PUT',url,again,m.room.key)); },700); });
+        }).then(function(){ return again; });
+      }
       return v24MpApi('PUT',url,again,m.room.key).then(function(){ return again; });
     });
   }).then(function(final){
@@ -28821,12 +28973,14 @@ function v24MpSync(manual){
     pushLog('🌐 친구 월드 동기화 완료 — 참여 '+Object.keys(v24Mp().players||{}).length+'명','');
     save(true);
     if(HAS_DOM){ render(); if(manual) toast('동기화 완료','good'); }
+    fin();
   }).catch(function(e){
     m.fail=Math.round(num(m.fail))+1;
     m.err='웹 브라우저(영구 링크)에서 이용할 수 있습니다 · '+String(e&&e.message||e);
-    if(m.fail>=2){ m.on=0; v24MpStopTimer(); }
+    if(m.fail>=6){ m.on=0; v24MpStopTimer(); }
     save(true);
     if(HAS_DOM){ render(); if(manual) toast('동기화 실패 — 브라우저에서 열어 주세요','bad'); }
+    fin();
   });
 }
 var V24MP_TIMER=null;
@@ -28923,8 +29077,25 @@ function v24MpPeerAct(uid,kind){
 function pm(m,txt){ v24().news.unshift({t:S.turn,k:'찌라시',x:String(txt).slice(0,90)}); }
 function v24MpLeave(){
   var m=v24Mp();
-  m.on=0; m.room={id:'',key:''}; m.players={};
+  var id=String(m.room.id||''), key=String(m.room.key||''), uid=v24MpUid();
+  m.on=0;
   v24MpStopTimer();
+  /* 방에 '나감(left)' 을 남겨 상대 목록에서 확실히 빠지게 한다 */
+  if(id&&key&&typeof fetch==='function'){
+    var url='https://jsonstorage.com/'+encodeURIComponent(id);
+    try{
+      v24MpApi('GET',url,null,null).then(function(room){
+        var body=(room&&typeof room==='object')?room:{app:'life-tycoon',v:25};
+        if(!body.players||typeof body.players!=='object') body.players={};
+        var rec=body.players[uid]||{};
+        rec.uid=uid; rec.name=String(m.name||S.pname||'찬우').slice(0,16); rec.left=true; rec.ts=Date.now();
+        body.players[uid]=rec;
+        return v24MpApi('PUT',url,body,key);
+      }).catch(function(){});
+    }catch(e){}
+  }
+  m.room={id:'',key:''}; m.players={};
+  m.co=mp2LwwDefault(); m.econ=mp2LwwDefault();
   pushLog('🌐 친구 월드 방에서 나왔다.','');
   save(true); render(); closeModal();
 }
@@ -30548,6 +30719,7 @@ function handle(el){
     case 'stk': UI.openStock=(UI.openStock===id?null:id); render(); return;
     case 'buy': buyStock(id,q); return;
     case 'sell': sellStock(id,q); return;
+    case 'sbuy_amt': buyStockAmt(id); return;
     case 'house': setHouse(parseInt(id,10),q||'rent'); return;
     case 'car': setCar(parseInt(id,10),q||'cash'); return;
     case 'houseopen': openHouseModal(parseInt(id,10)); return;
@@ -30718,7 +30890,7 @@ function handle(el){
     case 'v21_bonus_go': v21BonusGo(id); return;
     /* ---- v7 ---- */
     case 'ph_home': UI.ph='home'; openPhone(); return;
-    case 'ph_open': UI.ph=(['me','msg','bank','estate','news','company','auction','vip','fx','honor','rank','ladder','dark','contacts'].indexOf(id)>=0?id:'home'); if(id==='msg') msgEnsure(); if(id==='ladder') UI.lad=null; openPhone(); return;
+    case 'ph_open': UI.ph=(['me','msg','bank','estate','news','company','auction','vip','fx','honor','rank','ladder','dark','contacts','online'].indexOf(id)>=0?id:'home'); if(id==='msg') msgEnsure(); if(id==='ladder') UI.lad=null; openPhone(); return;
     /* ---- v19: 인생 결정 · 사다리 토토 · 뒷세계 ---- */
     case 'dec_open': decOpen(id); return;
     case 'dec': decAct(id,q); return;
@@ -31038,19 +31210,19 @@ function mp2(){
 function mp2Norm(d){
   var out=mp2D();
   if(!d||typeof d!=='object') return out;
-  (Array.isArray(d.chat)?d.chat:[]).slice(-120).forEach(function(x){
+  (Array.isArray(d.chat)?d.chat:[]).slice(-60).forEach(function(x){
     if(!x||!x.id) return;
     out.chat.push({id:String(x.id).slice(0,24), from:String(x.from||'').slice(0,24), name:String(x.name||'친구').slice(0,16),
       txt:String(x.txt||'').slice(0,200), t:Math.round(num(x.t))});
   });
-  (Array.isArray(d.acts)?d.acts:[]).slice(-60).forEach(function(x){
+  (Array.isArray(d.acts)?d.acts:[]).slice(-40).forEach(function(x){
     if(!x||!x.id) return;
     out.acts.push({id:String(x.id).slice(0,24), from:String(x.from||'').slice(0,24), fromName:String(x.fromName||'친구').slice(0,16),
       to:String(x.to||'').slice(0,24), kind:String(x.kind||'').slice(0,10), amt:Math.max(0,Math.round(num(x.amt))),
       data:(x.data&&typeof x.data==='object')?x.data:{}, t:Math.round(num(x.t))});
   });
-  (Array.isArray(d.done)?d.done:[]).slice(-200).forEach(function(x){ if(x) out.done.push(String(x).slice(0,24)); });
-  (Array.isArray(d.news)?d.news:[]).slice(-60).forEach(function(x){
+  (Array.isArray(d.done)?d.done:[]).slice(-120).forEach(function(x){ if(x) out.done.push(String(x).slice(0,24)); });
+  (Array.isArray(d.news)?d.news:[]).slice(-40).forEach(function(x){
     if(!x||!x.txt) return;
     out.news.push({id:String(x.id||'').slice(0,24), name:String(x.name||'').slice(0,16), txt:String(x.txt).slice(0,120),
       kind:String(x.kind||'').slice(0,10), t:Math.round(num(x.t))});
@@ -31203,15 +31375,15 @@ v24MpMergeRoom=function(local,remote){
   var seen={};
   out.chat.forEach(function(c){ if(c&&c.id) seen[c.id]=1; });
   d.chat.forEach(function(c){ if(c&&c.id&&!seen[c.id]){ out.chat.push(c); seen[c.id]=1; } });
-  if(out.chat.length>200) out.chat=out.chat.slice(-200);
+  if(out.chat.length>60) out.chat=out.chat.slice(-60);
   var aseen={};
   out.acts.forEach(function(a){ if(a&&a.id) aseen[a.id]=1; });
   d.acts.forEach(function(a){ if(a&&a.id&&!aseen[a.id]){ out.acts.push(a); aseen[a.id]=1; } });
-  if(out.acts.length>120) out.acts=out.acts.slice(-120);
+  if(out.acts.length>40) out.acts=out.acts.slice(-40);
   var nseen={};
   out.news.forEach(function(n){ if(n&&n.id) nseen[n.id]=1; });
   d.news.forEach(function(n){ if(n&&n.id&&!nseen[n.id]){ out.news.push(n); nseen[n.id]=1; } });
-  if(out.news.length>80) out.news=out.news.slice(-80);
+  if(out.news.length>40) out.news=out.news.slice(-40);
   out.mp2v=1;
   return out;
 };
@@ -31241,7 +31413,7 @@ function mp2ApplyChat(room){
     var hit=false; d.chat.forEach(function(x){ if(x.id===c.id) hit=true; });
     if(!hit){ d.chat.push({id:c.id,from:c.from,name:c.name||'친구',txt:c.txt||'',t:num(c.t)}); d.unread=Math.round(num(d.unread))+1; }
   });
-  if(d.chat.length>200) d.chat=d.chat.slice(-200);
+  if(d.chat.length>60) d.chat=d.chat.slice(-60);
 }
 function mp2ApplyBefore(room){
   try{ mp2ApplyChat(room); }catch(e){}
@@ -31255,7 +31427,7 @@ function mp2ApplyAfter(room){
     var hit=false; d.news.forEach(function(x){ if(x.id===n.id) hit=true; });
     if(!hit) d.news.push({id:n.id,name:n.name||'친구',txt:n.txt||'',kind:n.kind||'news',t:num(n.t)});
   });
-  d.news=d.news.slice(-60);
+  d.news=d.news.slice(-40);
   /* 나에게 온 공작 */
   (room&&room.acts||[]).forEach(function(a){
     if(!a||!a.id) return;
@@ -31266,7 +31438,7 @@ function mp2ApplyAfter(room){
     d.done.push(a.id);
     try{ mp2ActIn(a); }catch(e){ if(typeof console!=='undefined'&&console.warn) console.warn('mp2ActIn '+String(a.kind)+': '+(e&&e.message)); }
   });
-  if(d.done.length>200) d.done=d.done.slice(-200);
+  if(d.done.length>120) d.done=d.done.slice(-120);
   save(true);
   if(HAS_DOM) render();
 }
@@ -31632,14 +31804,15 @@ function mp2ActIn(a){
   } else if(a.kind==='trade'){
     var sid=String((a.data&&a.data.sid)||''), side=String((a.data&&a.data.side)||'buy');
     var amt=Math.round(num(a.amt));
-    if(sid&&S.stocks&&S.stocks[sid]){
-      var so=S.stocks[sid];
-      var imp=Math.min(0.06, amt/1e10*0.03);
-      so.prev=so.price;
-      so.price=Math.max(500,Math.round(num(so.price)*(1+(side==='buy'?imp:-imp))/10)*10);
-      if(!Array.isArray(so.hist)) so.hist=[];
-      so.hist.push(so.price); if(so.hist.length>24) so.hist.shift();
-      pushLog('📊 '+nm+'님의 대량 '+(side==='buy'?'매수':'매도')+'로 주가가 '+(imp*100).toFixed(1)+'% 움직였다.','');
+    /* 가격은 room.econ 으로 함께 내려오므로 여기서는 소식만 남긴다 */
+    if(sid&&num(a.data&&a.data.imp)>0){
+      var nd=stockDefById(sid);
+      var nmS=nd?nd.name:String(sid);
+      var impP=Math.round(num(a.data&&a.data.imp)*1000)/10;
+      mp2News((side==='buy'?'📈 ':'📉 ')+nmS+' '+(side==='buy'?'대량 매수':'대량 매도')+' · 호가 '+(side==='buy'?'+':'-')+impP+'%','market');
+      pushNews((side==='buy'?'📈 ':'📉 ')+nmS+' '+(side==='buy'?'주가 급등':'주가 급락'),
+        nm+'님의 '+v24Won(amt)+' '+(side==='buy'?'매수':'매도')+' — 시장 충격으로 호가가 '+(side==='buy'?'+':'-')+impP+'% 움직였다.',
+        side==='buy'?'good':'bad','시세');
     }
   }
 }
@@ -31663,10 +31836,14 @@ rkRows=function(){
     if(!v24Mp().room.id) return out;
     var rk=rkEnsure();
     mp2Others().forEach(function(p){
-      var v=Math.max(0,Math.round(num(p.nw)));
+      /* 친구는 총자산(nw)이 아니라 그 사람 화면의 '내 그룹 가치'(gv)로 같은 표에 올린다
+         — 양쪽 화면의 재계 순위가 같은 숫자·같은 순서가 된다 */
+      var hasGv=(typeof p.gv!=='undefined'&&p.gv!==null);
+      var v=Math.max(0,Math.round(hasGv?num(p.gv):num(p.nw)));
       if(!(v>0)) return;
       var id='mp_'+p.uid;
-      out.push({id:id, name:String(p.group||((p.name||'친구')+' 그룹')), emoji:'🌐', sec:'', note:(p.name||'친구')+'님 · 친구 월드', kind:'mp', v:v, p:Math.max(0,Math.round(num(rk.p[id])||v)), uid:p.uid});
+      var pv=Math.max(0,Math.round(num(hasGv?p.gvp:p.nw)||v));
+      out.push({id:id, name:String(p.group||((p.name||'친구')+' 그룹')), emoji:'🌐', sec:'', note:(p.name||'친구')+'님 · 친구 월드', kind:'mp', v:v, p:Math.max(0,Math.round(num(rk.p[id])||pv)), uid:p.uid});
     });
     out.sort(function(a,b){
       if(b.v!==a.v) return b.v-a.v;
@@ -31788,6 +31965,7 @@ function mp2Lobby(){
     h2+='</div>';
     h2+='<div class="chatinput" style="margin-top:6px"><input id="mp2ChatInput" placeholder="메시지 보내기" maxlength="140" autocomplete="off"><button class="btn pri" data-a="mp2_chat_send">전송</button></div>';
   } else if(tab==='ops'){
+    h2+=mp2RaidPanel();
     if(!others.length) h2+='<div class="mp2-sys">친구가 입장하면 공작이 열립니다.</div>';
     others.forEach(function(p){
       h2+='<div class="mp2-op">';
@@ -31803,6 +31981,8 @@ function mp2Lobby(){
       h2+='<button class="mp2-act" data-a="mp2_amt" data-id="loan:'+esc(p.uid)+'"><span>🏦</span><b>사채 놓기</b></button>';
       h2+='<button class="mp2-act" data-a="mp2_act" data-id="favor:'+esc(p.uid)+'"><span>🗳️</span><b>특혜</b></button>';
       h2+='<button class="mp2-act" data-a="mp2_suit_open" data-id="'+esc(p.uid)+':d"><span>⚖️</span><b>소송</b></button>';
+      h2+='<button class="mp2-act" data-a="mp2_raid_open" data-id="'+esc(p.uid)+'"><span>💀</span><b>돈 뜯기</b></button>';
+      h2+='<button class="mp2-act" data-a="mp2_hire_open" data-id="'+esc(p.uid)+'"><span>👔</span><b>스카우트</b></button>';
       h2+='</div>';
       if(mp2().offers[p.uid]) h2+='<div class="mp2-offer">🏢 '+esc(p.name)+'님 인수 제안 '+v24Won(mp2().offers[p.uid].price)+' <button class="btn xs pri" data-a="mp2_ma_ok" data-id="'+esc(p.uid)+'">수락</button> <button class="btn xs" data-a="mp2_ma_no" data-id="'+esc(p.uid)+'">거절</button></div>';
       if(mp2().loansIn[p.uid]) h2+='<div class="mp2-offer">🏦 '+esc(p.name)+'님 사채 '+v24Won(mp2().loansIn[p.uid].amt)+' · 상환 '+v24Won(Math.round(mp2().loansIn[p.uid].amt*(1+mp2().loansIn[p.uid].rate)))+' <button class="btn xs pri" data-a="mp2_repay" data-id="'+esc(p.uid)+'">상환</button></div>';
@@ -31820,6 +32000,7 @@ function mp2Lobby(){
     h2+=mp2DuelCard();
     h2+=mp2EmpireCard();
     h2+=mp2IntelCard();
+    h2+=mp2SharedBoardCard();
     h2+='<div class="mp2-kpi">';
     h2+='<div><b>'+v24Won(netWorth())+'</b><span>내 총자산</span></div>';
     h2+='<div><b>'+v24Won(S.cash)+'</b><span>내 현금</span></div>';
@@ -31957,7 +32138,7 @@ function mp2ChatAdd(txt,mine){
   var d=mp2();
   var me=v24MpMe();
   d.chat.push({id:'c'+Date.now().toString(36)+Math.floor(Math.random()*99), from:me.uid, name:me.name, txt:String(txt).slice(0,200), t:S.turn});
-  if(d.chat.length>200) d.chat=d.chat.slice(-200);
+  if(d.chat.length>60) d.chat=d.chat.slice(-60);
 }
 function mp2ChatSend(){
   var el=(typeof document!=='undefined')?document.getElementById('mp2ChatInput'):null;
@@ -34179,12 +34360,955 @@ function mp2Publish(){
     m.players[v24MpUid()]=v24MpMe();
   }catch(e){}
 }
+/* =====================================================================
+   V31 — 멀티 공유 경제
+   · 재계 32개사(27개 NPC + 라이벌 5개사) 기업가치를 room.co 로,
+     주가·코인·환율·경기 사이클을 room.econ 으로 방에 함께 실어 보낸다.
+   · (t, by) 최신값 병합(LWW) — 두 화면이 항상 같은 시세·순위를 본다.
+   · 주식·코인 대량 주문은 시가총액 대비 충격(Price Impact)으로 호가가 즉시 움직이고,
+     즉시 되팔아도 (살 때 +i, 팔 때 -i) 충격이 대칭으로 되돌아와 차익이 남지 않는다.
+   ===================================================================== */
+var MP2_IMPACT_K=0.60, MP2_IMPACT_MAX=0.32;
+var STOCK_CAP={sky:42000000000000,bank:26000000000000,bio:9000000000000,reit:14000000000000,mob:19000000000000};
+var COIN_CAP={btc:90000000000000,eth:45000000000000,sol:20000000000000,doge:5000000000000,shib:3000000000000};
+function stockDefById(id){ var o=null; for(var i=0;i<STOCKS.length;i++){ if(STOCKS[i].id===id) o=STOCKS[i]; } return o; }
+function stockCap(id){ return Math.max(1,num(STOCK_CAP[id])||3000000000000); }
+function coinCap(id){ return Math.max(1,num(COIN_CAP[id])||3000000000000); }
+function pxImpact(amt,cap){ return clamp((Math.max(0,num(amt))/Math.max(1,num(cap)))*MP2_IMPACT_K,0,MP2_IMPACT_MAX); }
+function pxImpPct(i){ return Math.round(num(i)*1000)/10; }
+function coinImpText(id,amt){
+  var imp=pxImpact(amt,coinCap(id));
+  if(imp<0.0005) return '시장 충격 없음 — 시가총액 대비 작은 주문입니다';
+  var px=num(coin().price[id]);
+  return '예상 호가 +'+pxImpPct(imp)+'% · '+coinFmt(px)+' → '+coinFmt(px*(1+imp))+' (되팔면 -'+pxImpPct(imp)+'%)';
+}
+function stockImpText(id,amt){
+  var imp=pxImpact(amt,stockCap(id));
+  var px=num(S.stocks[id]&&S.stocks[id].price);
+  if(imp<0.0005) return '시장 충격 없음';
+  return '예상 호가 +'+pxImpPct(imp)+'% · '+Math.round(px).toLocaleString('ko-KR')+' → '+Math.round(px*(1+imp)).toLocaleString('ko-KR');
+}
+
+/* ---------------- (t, by) 최신값 병합 ---------------- */
+function mp2LwwDefault(){ return {t:0,by:'',v:{}}; }
+function mp2LwwNorm(o){
+  var d=mp2LwwDefault();
+  if(!o||typeof o!=='object') return d;
+  d.t=Math.max(0,Math.round(num(o.t)));
+  d.by=String(o.by||'').slice(0,24);
+  if(o.v&&typeof o.v==='object') d.v=o.v;
+  return d;
+}
+function mp2Lww(){
+  var m=v24Mp();
+  if(!m.co||typeof m.co!=='object') m.co=mp2LwwDefault();
+  if(!m.co.v||typeof m.co.v!=='object') m.co.v={};
+  if(!m.econ||typeof m.econ!=='object') m.econ=mp2LwwDefault();
+  if(!m.econ.v||typeof m.econ.v!=='object') m.econ.v={};
+  return m;
+}
+function mp2LwwCopy(v){
+  var out={}, k;
+  if(!v||typeof v!=='object') return out;
+  for(k in v){ if(Object.prototype.hasOwnProperty.call(v,k)) out[k]=v[k]; }
+  return out;
+}
+function mp2LwwNewer(a,b){
+  if(!a||!a.v) return false;
+  if(!b||!b.v) return true;
+  var at=Math.round(num(a.t)), bt=Math.round(num(b.t));
+  if(at!==bt) return at>bt;
+  var ab=String(a.by||''), bb=String(b.by||'');
+  if(ab===bb) return false;
+  if(!bb) return true;
+  if(!ab) return false;
+  return ab<bb;   /* 같은 버전이면 작은 uid 가 이긴다 — 양쪽이 같은 답을 고르게 */
+}
+
+/* ---------------- 재계 32개사 시장 ---------------- */
+function mp2CoPayload(){
+  var rk=rkEnsure(), v={};
+  RK_CO.forEach(function(c){ var x=Math.round(num(rk.v[c.id])); if(x>0) v[c.id]=x; });
+  (S.rivals||[]).forEach(function(r){ if(r.acquired) return; var x=Math.round(num(r.cap)); if(x>0) v['r_'+r.id]=x; });
+  return v;
+}
+function mp2CoApply(v){
+  if(!v||typeof v!=='object') return 0;
+  var rk=rkEnsure(), ch=0;
+  RK_CO.forEach(function(c){
+    var x=Math.round(num(v[c.id]));
+    if(x>0&&x!==Math.round(num(rk.v[c.id]))){ rk.v[c.id]=x; ch++; }
+  });
+  (S.rivals||[]).forEach(function(r){
+    var x=Math.round(num(v['r_'+r.id]));
+    if(x>0&&!r.acquired&&x!==Math.round(num(r.cap))){ r.cap=x; ch++; }
+  });
+  return ch;
+}
+function mp2CoTouch(){
+  var m=mp2Lww(), v=mp2CoPayload();
+  if(JSON.stringify(m.co.v)===JSON.stringify(v)) return false;
+  m.co.v=v;
+  m.co.t=Math.round(num(m.co.t))+1;
+  m.co.by=v24MpUid();
+  return true;
+}
+
+/* ---------------- 주가 · 코인 · 환율 · 경기 ---------------- */
+function mp2EconPayload(){
+  var st={}, cx={}, fx={}, d={};
+  STOCKS.forEach(function(s){ var o=S.stocks&&S.stocks[s.id]; if(!o) return; st[s.id]=[Math.round(num(o.price)),Math.round(num(o.prev))]; });
+  var c=(S.coin&&typeof S.coin==='object')?S.coin:null;
+  if(c&&c.price){
+    COINS.forEach(function(x){
+      var p=Math.round(num(c.price[x.id])*100)/100;
+      if(p>0) cx[x.id]=[p,Math.round(num(c.prev&&c.prev[x.id])*100)/100];
+    });
+  }
+  if(S.fx&&S.fx.rates){ Object.keys(S.fx.rates).forEach(function(k){ var r=Math.round(num(S.fx.rates[k].rate)*10000)/10000; if(r>0) fx[k]=r; }); }
+  d.st=st; d.cx=cx; d.fx=fx;
+  d.ec={label:String((S.econ&&S.econ.label)||'').slice(0,20), mul:Math.round(num(S.econ&&S.econ.mul)*1000)/1000, until:Math.round(num(S.econ&&S.econ.until))};
+  return d;
+}
+var MP2_ECON_LAST={name:'',pct:0};
+function mp2EconApply(d){
+  if(!d||typeof d!=='object') return 0;
+  var ch=0; MP2_ECON_LAST={name:'',pct:0};
+  if(d.st&&typeof d.st==='object') STOCKS.forEach(function(s){
+    var a=d.st[s.id]; if(!a||typeof a!=='object') return;
+    var p=Math.max(500,Math.round(num(a[0]))); if(!(p>0)) return;
+    var o=S.stocks[s.id]; if(!o) return;
+    var old=Math.round(num(o.price));
+    if(p===old) return;
+    o.prev=Math.round(num(a[1]))||old;
+    o.price=p;
+    if(!Array.isArray(o.hist)) o.hist=[];
+    o.hist.push(p); if(o.hist.length>40) o.hist.shift();
+    ch++;
+    var pc=old>0?(p-old)/old*100:0;
+    if(Math.abs(pc)>Math.abs(MP2_ECON_LAST.pct)) MP2_ECON_LAST={name:s.name,pct:pc};
+  });
+  if(d.cx&&typeof d.cx==='object') COINS.forEach(function(x){
+    var a=d.cx[x.id]; if(!a||typeof a!=='object') return;
+    var p=Math.max(0.0001,Math.round(num(a[0])*100)/100); if(!(p>0)) return;
+    var c=coin(); if(!c.price) c.price={};
+    var old=num(c.price[x.id]); if(!(old>0)) old=p;
+    if(Math.abs(p-old)<1e-9) return;
+    if(!c.prev||typeof c.prev!=='object') c.prev={};
+    c.prev[x.id]=Math.round(num(a[1])*100)/100||Math.round(old*100)/100;
+    c.price[x.id]=p;
+    if(!c.hist||typeof c.hist!=='object') c.hist={};
+    var hh=Array.isArray(c.hist[x.id])?c.hist[x.id]:[];
+    hh.push(p); if(hh.length>60) hh=hh.slice(-60);
+    c.hist[x.id]=hh;
+    ch++;
+    var pc2=old>0?(p-old)/old*100:0;
+    if(Math.abs(pc2)>Math.abs(MP2_ECON_LAST.pct)) MP2_ECON_LAST={name:x.name,pct:pc2};
+  });
+  if(d.fx&&typeof d.fx==='object'&&S.fx&&S.fx.rates) Object.keys(d.fx).forEach(function(k){
+    var f=S.fx.rates[k]; if(!f) return;
+    var r=Math.round(num(d.fx[k])*10000)/10000; if(!(r>0)) return;
+    if(Math.abs(r-num(f.rate))<1e-9) return;
+    f.prev=num(f.rate);
+    f.rate=r;
+    if(!Array.isArray(f.hist)) f.hist=[];
+    f.hist.push(r); if(f.hist.length>120) f.hist.shift();
+    ch++;
+  });
+  if(d.ec&&typeof d.ec==='object'){
+    var lab=String(d.ec.label||'').slice(0,20), mul=Math.round(num(d.ec.mul)*1000)/1000, until=Math.round(num(d.ec.until));
+    var cLab=String((S.econ&&S.econ.label)||''), cUntil=Math.round(num(S.econ&&S.econ.until));
+    if(lab!==cLab||until!==cUntil||mul!==Math.round(num(S.econ&&S.econ.mul)*1000)/1000){
+      S.econ={label:lab||'평범한 장세', mul:mul||1, until:until};
+      ch++;
+    }
+  }
+  return ch;
+}
+function mp2EconTouch(){
+  var m=mp2Lww(), v=mp2EconPayload();
+  if(JSON.stringify(m.econ.v)===JSON.stringify(v)) return false;
+  m.econ.v=v;
+  m.econ.t=Math.round(num(m.econ.t))+1;
+  m.econ.by=v24MpUid();
+  return true;
+}
+
+/* ---------------- 방 병합/적용 ---------------- */
+function mp2SharedAdopt(room){
+  if(!room||typeof room!=='object') return 0;
+  var m=mp2Lww(), ch=0;
+  if(room.co&&room.co.v&&mp2LwwNewer(room.co,m.co)){
+    ch+=mp2CoApply(room.co.v);
+    m.co={t:Math.round(num(room.co.t)), by:String(room.co.by||'').slice(0,24), v:mp2LwwCopy(room.co.v)};
+  }
+  if(room.econ&&room.econ.v&&mp2LwwNewer(room.econ,m.econ)){
+    ch+=mp2EconApply(room.econ.v);
+    m.econ={t:Math.round(num(room.econ.t)), by:String(room.econ.by||'').slice(0,24), v:mp2LwwCopy(room.econ.v)};
+  }
+  return ch;
+}
+function mp2SharedMerge(out){
+  if(!out||typeof out!=='object') return out;
+  try{ mp2SharedAdopt(out); }catch(e){}
+  var m=mp2Lww();
+  out.co={t:Math.round(num(m.co.t)), by:String(m.co.by||''), v:mp2LwwCopy(m.co.v)};
+  out.econ={t:Math.round(num(m.econ.t)), by:String(m.econ.by||''), v:mp2LwwCopy(m.econ.v)};
+  return out;
+}
+/* 방 문서가 jsonstorage 무료 한도(100KB)를 넘지 않도록 오래된 기록부터 줄인다 */
+function mp2TrimRoom(out){
+  if(!out||typeof out!=='object') return out;
+  var lim=88000;
+  function size(){ try{ return JSON.stringify(out).length; }catch(e){ return 0; } }
+  if(size()<=lim) return out;
+  if(Array.isArray(out.chat)) out.chat=out.chat.slice(-24);
+  if(Array.isArray(out.news)) out.news=out.news.slice(-20);
+  if(Array.isArray(out.acts)) out.acts=out.acts.slice(-16);
+  if(Array.isArray(out.feed)) out.feed=out.feed.slice(-15);
+  if(Array.isArray(out.transfers)) out.transfers=out.transfers.slice(-20);
+  if(Array.isArray(out.duelH)) out.duelH=out.duelH.slice(-8);
+  if(size()<=lim) return out;
+  if(Array.isArray(out.chat)) out.chat=out.chat.slice(-8);
+  if(Array.isArray(out.news)) out.news=out.news.slice(-8);
+  if(Array.isArray(out.acts)) out.acts=out.acts.slice(-6);
+  if(Array.isArray(out.feed)) out.feed=out.feed.slice(-6);
+  if(Array.isArray(out.transfers)) out.transfers=out.transfers.slice(-8);
+  if(out.mp2&&Array.isArray(out.mp2.done)) out.mp2.done=out.mp2.done.slice(-60);
+  return out;
+}
+
+/* ---------------- 시장 이벤트 훅 ---------------- */
+var MP2_HOOKED=0;
+function mp2HookMarket(){
+  if(MP2_HOOKED) return;
+  MP2_HOOKED=1;
+  var f1=stepStocks;
+  stepStocks=function(){ var r=f1.apply(null,arguments); try{ mp2EconTouch(); }catch(e){} return r; };
+  var f2=coinTick;
+  coinTick=function(){ var r=f2.apply(null,arguments); try{ mp2EconTouch(); }catch(e){} return r; };
+  var f3=fxTickDay;
+  fxTickDay=function(){ var r=f3.apply(null,arguments); try{ mp2EconTouch(); }catch(e){} return r; };
+  var f4=econTick;
+  econTick=function(){ var r=f4.apply(null,arguments); try{ mp2EconTouch(); }catch(e){} return r; };
+  var f5=rkCycle;
+  rkCycle=function(){ var r=f5.apply(null,arguments); try{ mp2CoTouch(); }catch(e){} return r; };
+}
+mp2HookMarket();
+
+/* 거래 직후: 내 시세를 방에 올리고 친구 화면까지 같은 가격으로 */
+function mp2MarketPush(){
+  try{
+    mp2EconTouch();
+    if(v24Mp().room.id) v24MpSync(false);
+  }catch(e){}
+}
+
+/* ---------------- 상황판: 공유 재계 순위 + 공유 시세 ---------------- */
+function mp2SharedBoardCard(){
+  if(!HAS_DOM) return '';
+  var info=rkRankInfo(), rows=info.rows||[];
+  var h='';
+  h+='<div class="v24sub" style="margin-top:9px">🏆 공유 재계 순위 <span class="mut">나 · 친구 · 32개사</span></div>';
+  if(!rows.length){
+    h+='<div class="mp2-sys">순위표를 불러오는 중입니다.</div>';
+  } else {
+    rows.slice(0,6).forEach(function(r,i){
+      var me=r.kind==='me';
+      var ch=(num(r.p)>0)?((num(r.v)-num(r.p))/num(r.p)*100):0;
+      h+='<div class="rkrow'+(me?' me':'')+(i<3?' t'+(i+1):'')+'">';
+      h+='<span class="no">'+(i+1)+'</span><span class="em">'+esc(r.emoji||'🏢')+'</span>';
+      h+='<span class="mid"><span class="nm"><b>'+esc(r.name)+'</b>'+(me?' <span class="tag gold">내 그룹</span>':(r.kind==='mp'?' <span class="tag">🌐 친구</span>':''))+'</span>';
+      h+='<span class="sub2">'+esc(r.kind==='mp'?(r.note||'친구 월드'):(r.sec?rkSecLabel(r.sec):'내 사업'))+'</span></span>';
+      h+='<span class="rt"><span class="v">'+wonT(r.v)+'</span><span class="c '+(Math.abs(ch)<0.05?'mut':(ch>0?'pos':'neg'))+'">'+(Math.abs(ch)<0.05?'–':((ch>0?'▲':'▼')+Math.abs(ch).toFixed(1)))+'</span></span>';
+      h+='</div>';
+    });
+    if(info.rank>6){
+      var mr=rows[info.rank-1];
+      h+='<div class="rkrow me"><span class="no">'+info.rank+'</span><span class="em">🏛️</span>';
+      h+='<span class="mid"><span class="nm"><b>'+esc(mr.name)+'</b> <span class="tag gold">내 그룹</span></span>';
+      h+='<span class="sub2">위까지 '+wonT(info.gapAbove)+'</span></span>';
+      h+='<span class="rt"><span class="v">'+wonT(info.v)+'</span></span></div>';
+    }
+  }
+  h+='<div class="v24sub" style="margin-top:9px">📈 공유 시세 <span class="mut">같은 가격</span></div>';
+  var ec=(S.econ&&num(S.econ.until)>S.turn)?String(S.econ.label):'평범한 장세';
+  h+='<div class="kv"><span class="k">경기</span><span class="v">'+esc(ec)+'</span></div>';
+  STOCKS.forEach(function(s){
+    var o=S.stocks[s.id]; if(!o) return;
+    var ch=num(o.prev)?((num(o.price)-num(o.prev))/num(o.prev)*100):0;
+    h+='<div class="kv"><span class="k">'+esc(s.name)+'</span><span class="v mono">'+Math.round(num(o.price)).toLocaleString('ko-KR')+' <span class="'+(ch>=0?'pos':'neg')+'" style="font-size:9.5px">'+pct(ch)+'</span></span></div>';
+  });
+  COINS.forEach(function(x){
+    var p=coinPrice(x.id); if(!(p>0)) return;
+    var ch=coinChg(x.id);
+    h+='<div class="kv"><span class="k">'+esc(x.name)+'</span><span class="v mono">'+coinFmt(p)+' <span class="'+(ch>=0?'pos':'neg')+'" style="font-size:9.5px">'+pct(ch,2)+'</span></span></div>';
+  });
+  h+='<div class="mut" style="font-size:9px;line-height:1.45;margin-top:4px">재계 32개사·주가·코인·환율·경기가 방에 함께 동기화됩니다. 대량 매수·매도는 시가총액 대비 충격으로 호가를 즉시 움직이고, 그 가격이 친구 화면에도 그대로 적용됩니다.</div>';
+  return h;
+}
+
+/* 주식 금액 매수 (시가총액 대비 충격이 보이도록) */
+function buyStockAmt(id){
+  var el=(typeof document!=='undefined')?document.getElementById('stkAmt_'+id):null;
+  var raw=String(el?el.value:'').replace(/[^0-9]/g,'');
+  var amt=Math.max(0,Math.round(parseFloat(raw||'0')||0));
+  if(!(amt>0)){ toast('매수 금액을 입력하세요','bad'); return; }
+  var o=S.stocks[id]; if(!o){ toast('종목을 찾을 수 없습니다','bad'); return; }
+  var px=Math.max(1,num(o.price));
+  var cnt=Math.floor(amt/px);
+  if(cnt<=0){ toast('1주 값보다 적습니다','bad'); return; }
+  buyStock(id,String(cnt));
+}
+
+/* =====================================================================
+   V32 — 📱 내 폰 · 🌐 온라인 친구 (송금 · 메시지 · 공작 · 건물 선물)
+   · 멀티 방에 들어와 있으면 폰 안에서 친구가 바로 보인다.
+   · 보유 부동산(S.props)·땅/건물(v24 land plots)을 방 acts 로 선물한다.
+   ===================================================================== */
+function phOnlineCard(p){
+  var on=mp2Online(p);
+  var h='<div class="ph-card" style="margin-bottom:5px">';
+  h+='<div class="k">'+(on?'🟢 온라인':'⚪ 오프라인')+' · '+esc(mp2TitleBadge(p.title))+'</div>';
+  h+='<div class="v" style="font-size:14px">'+esc(p.name||'친구')+'</div>';
+  h+='<div class="k" style="margin-top:2px">'+esc(p.group||'무소속')+' · 총자산 '+won(p.nw)+'</div>';
+  h+='<div class="btnrow" style="margin-top:5px;flex-wrap:wrap;gap:3px">';
+  h+='<button class="btn xs pri" data-a="mp2_amt" data-id="send:'+esc(p.uid)+'">💸 송금</button>';
+  h+='<button class="btn xs" data-a="mp2_msg_open" data-id="'+esc(p.uid)+'">💬 메시지</button>';
+  h+='<button class="btn xs" data-a="mp2_gift_open" data-id="'+esc(p.uid)+'">🏢 건물 선물</button>';
+  h+='<button class="btn xs" data-a="mp2_raid_open" data-id="'+esc(p.uid)+'">💀 돈 뜯기</button>';
+  if(mp2CanHire()) h+='<button class="btn xs" data-a="mp2_hire_open" data-id="'+esc(p.uid)+'">👔 스카우트</button>';
+  h+='<button class="btn xs" data-a="mp2_ops" data-id="'+esc(p.uid)+'">⚔️ 공작</button>';
+  h+='</div></div>';
+  return h;
+}
+function phOnline(){
+  var m=v24Mp(), others=mp2Others();
+  var h='<div class="ph-title">🌐 온라인 친구</div>';
+  if(!m.room.id){
+    h+='<div class="ph-row" style="color:#6b7688;line-height:1.55">아직 친구 월드에 접속하지 않았습니다.<br>방을 만들거나 초대 코드로 들어오면 친구가 이 화면에 뜨고, 바로 돈과 건물을 보낼 수 있습니다.</div>';
+    h+='<button class="btn pri full" data-a="v24_mp_open" style="margin-top:6px">🌐 친구 월드 접속 · 방 만들기</button>';
+    return h;
+  }
+  var me=v24MpMe();
+  h+='<div class="ph-sec" style="border-top:0;margin-top:2px"><span>내 접속</span><span>🟢 온라인</span></div>';
+  h+=mp2JobCard();
+  h+='<div class="ph-card" style="margin-bottom:5px"><div class="k">'+esc(mp2TitleBadge(me.title))+' · 방 #'+esc(String(m.room.id).slice(0,6).toUpperCase())+'</div>';
+  h+='<div class="v" style="font-size:14px">'+esc(me.name)+'</div>';
+  h+='<div class="k" style="margin-top:2px">'+esc(me.group||'무소속')+' · 총자산 '+won(me.nw)+'</div></div>';
+  h+='<div class="ph-sec"><span>친구</span><span>'+others.length+'명</span></div>';
+  if(!others.length){
+    h+='<div class="ph-row" style="color:#6b7688;line-height:1.55">친구가 아직 들어오지 않았습니다.<br>초대 링크를 보내면 바로 입장합니다.</div>';
+    h+='<div class="btnrow" style="margin:4px 0"><button class="btn xs pri" data-a="mp2_copy_link" style="flex:1 1 0">🔗 초대 링크 복사</button><button class="btn xs" data-a="v24_mp_sync" style="flex:0 0 auto">🔄</button></div>';
+  }
+  others.forEach(function(p){ h+=phOnlineCard(p); });
+  h+='<div class="btnrow" style="margin-top:5px"><button class="btn xs" data-a="v24_mp_sync" style="flex:1 1 0">🔄 동기화</button><button class="btn xs" data-a="v24_mp_open" style="flex:1 1 0">🌐 친구 월드</button></div>';
+  h+='<div class="mut" style="font-size:9px;color:#6b7688;margin-top:6px;line-height:1.45">송금은 상대가 동기화할 때 입금되고, 건물·부동산은 내 목록에서 빠져 상대 명의로 넘어갑니다.</div>';
+  return h;
+}
+/* 메시지 — 폰에서 바로 */
+function mp2ChatOpen(uid){
+  var p=mp2Peer(uid); if(!p){ toast('상대를 찾을 수 없습니다','bad'); return; }
+  var d=mp2(), me=v24MpUid();
+  var h='<div class="v24band">💬 '+esc(p.name||'친구')+'님에게 메시지</div>';
+  h+='<div class="mp2-chatlog" id="mp2ChatLog" style="max-height:190px">';
+  var msgs=(d.chat||[]).slice(-20);
+  if(!msgs.length) h+='<div class="mp2-sys">아직 대화가 없습니다. 먼저 인사를 건네 보세요.</div>';
+  msgs.forEach(function(c){
+    var mine=String(c.from)===String(me);
+    h+='<div class="mp2-msg '+(mine?'me':'them')+'" style="display:block;margin-bottom:4px"><b>'+esc(mine?'나':(c.name||'친구'))+'</b> <span>'+esc(c.txt)+'</span></div>';
+  });
+  h+='</div>';
+  h+='<div class="chatinput" style="margin-top:6px"><input id="mp2ChatInput" placeholder="메시지 보내기" maxlength="140" autocomplete="off"><button class="btn pri" data-a="mp2_msg_send" data-id="'+esc(uid)+'">전송</button></div>';
+  h+='<div class="mut" style="font-size:9.5px;margin-top:5px">메시지는 방 전체 대화에 남고, 상대가 동기화하면 폰 메신저처럼 보입니다.</div>';
+  openModal('💬 '+esc(p.name||'친구'),h,mbtn('닫기','close',''));
+  mp2Later(function(){ var lg=document.getElementById('mp2ChatLog'); if(lg) lg.scrollTop=lg.scrollHeight; },80);
+}
+function mp2ChatSend2(uid){
+  var el=(typeof document!=='undefined')?document.getElementById('mp2ChatInput'):null;
+  var txt=el?String(el.value||'').trim():'';
+  if(!txt){ toast('메시지를 입력하세요','bad'); return; }
+  mp2ChatAdd(txt);
+  if(el) el.value='';
+  save(true);
+  mp2SyncNow();
+  mp2ChatOpen(uid);
+  toast('메시지 전송','good');
+}
+/* 건물 · 부동산 선물 */
+function mp2GiftOpen(uid){
+  var p=mp2Peer(uid); if(!p){ toast('상대를 찾을 수 없습니다','bad'); return; }
+  var h='<div class="v24band">🏢 '+esc(p.name||'친구')+'님에게 건물·부동산 선물</div>';
+  h+='<div class="mut" style="font-size:10px;line-height:1.5;margin-bottom:6px">보낸 자산은 내 목록에서 바로 빠지고, 상대가 동기화할 때 그 사람 명의로 들어갑니다.</div>';
+  var n=0, L=v24LandD();
+  if((S.props||[]).length){
+    h+='<div class="v24sub">투자용 부동산</div>';
+    S.props.forEach(function(pr,i){
+      var d=propDef(pr.pid); if(!d) return;
+      h+='<button class="v24co" data-a="mp2_gift_go" data-id="'+esc(uid)+'" data-q="prop:'+i+'"><span class="v24coe">'+d.emoji+'</span><span class="v24con"><b>'+esc(d.name)+'</b><span>시세 '+v24Won(pr.value)+' · 월세 '+v24Won(pr.rent)+'</span></span><span class="tag gold">선물</span></button>';
+      n++;
+    });
+  }
+  if(L.plots&&L.plots.length){
+    h+='<div class="v24sub">땅 · 건물</div>';
+    L.plots.forEach(function(pl,i){
+      var rg=v24LandRegion(pl.rid), bd=pl.bld?v24DevDef(pl.bld.type):null;
+      var nm=(bd?bd.name:'나대지')+' · '+(rg?rg.short:pl.rid)+' '+num(pl.pyeong)+'평';
+      h+='<button class="v24co" data-a="mp2_gift_go" data-id="'+esc(uid)+'" data-q="plot:'+i+'"><span class="v24coe">'+(bd?bd.emoji:'🌱')+'</span><span class="v24con"><b>'+esc(nm)+'</b><span>평가 '+v24Won(v24PlotValue(pl))+'</span></span><span class="tag gold">선물</span></button>';
+      n++;
+    });
+  }
+  if(!n) h+='<div class="empty">선물할 건물·부동산이 없습니다.<br>부동산 앱에서 매입하면 여기에 뜨고 그대로 보낼 수 있습니다.</div>';
+  openModal('🏢 건물 선물',h,mbtn('취소','close',''));
+}
+function mp2GiftGo(uid,code){
+  var p=mp2Peer(uid); if(!p){ toast('상대를 찾을 수 없습니다','bad'); return; }
+  var parts=String(code||'').split(':'), kind=parts[0], ix=parseInt(parts[1],10);
+  if(!(ix>=0)){ toast('자산을 고르세요','bad'); return; }
+  var payload=null, nm='';
+  if(kind==='prop'){
+    var pr=(S.props||[])[ix]; if(!pr){ toast('자산을 찾을 수 없습니다','bad'); return; }
+    var pd=propDef(pr.pid); if(!pd){ toast('자산을 찾을 수 없습니다','bad'); return; }
+    nm=pd.emoji+' '+pd.name;
+    payload={kind:'prop', prop:{pid:pr.pid, price:Math.max(0,Math.round(num(pr.price))), value:Math.max(1,Math.round(num(pr.value))), rent:Math.max(0,Math.round(num(pr.rent)))}};
+    S.props.splice(ix,1);
+  } else if(kind==='plot'){
+    var L=v24LandD(), pl=L.plots[ix]; if(!pl){ toast('자산을 찾을 수 없습니다','bad'); return; }
+    var rg=v24LandRegion(pl.rid), bd=pl.bld?v24DevDef(pl.bld.type):null;
+    nm=(bd?bd.emoji+' '+bd.name:'🌱 땅')+' · '+(rg?rg.short:'')+' '+num(pl.pyeong)+'평';
+    payload={kind:'plot', plot:JSON.parse(JSON.stringify(pl))};
+    L.plots.splice(ix,1);
+  }
+  if(!payload){ toast('자산을 고르세요','bad'); return; }
+  mp2PushAct(uid,'asset',0,payload);
+  mp2News('🏢 '+v24MpMe().name+' → '+(p.name||'친구')+' '+nm+' 선물','asset');
+  mp2ChatAdd('🏢 '+nm+' 보냈어요!');
+  pushLog('🏢 '+(p.name||'친구')+'님에게 '+nm+'을(를) 선물했다.','gold');
+  toast('선물 전송 · '+nm,'good');
+  save(true); render(); closeModal();
+  mp2SyncNow();
+}
+function mp2AssetIn(a){
+  var nm=String(a&&a.fromName||'친구');
+  var dd=(a&&a.data&&typeof a.data==='object')?a.data:{};
+  var got='';
+  if(dd.kind==='prop'&&dd.prop&&dd.prop.pid){
+    var pd=propDef(dd.prop.pid);
+    if(!pd) return;
+    if(!Array.isArray(S.props)) S.props=[];
+    S.props.push({pid:pd.id, bought:S.turn, price:Math.max(0,Math.round(num(dd.prop.price))), value:Math.max(1,Math.round(num(dd.prop.value))), rent:Math.max(0,Math.round(num(dd.prop.rent)))});
+    got=pd.emoji+' '+pd.name+' ('+won(dd.prop.value)+')';
+  } else if(dd.kind==='plot'&&dd.plot&&dd.plot.rid){
+    var pl=JSON.parse(JSON.stringify(dd.plot));
+    pl.id='L'+Math.random().toString(36).slice(2,8);
+    pl.busy=0; pl.name='self';
+    if(!pl.bld) pl.bld=null;
+    var L=v24LandD();
+    L.plots.push(pl);
+    var bd=pl.bld?v24DevDef(pl.bld.type):null, rg=v24LandRegion(pl.rid);
+    got=(bd?bd.emoji+' '+bd.name:'🌱 땅')+' · '+(rg?rg.short:pl.rid)+' '+num(pl.pyeong)+'평';
+  }
+  if(!got) return;
+  S.stats.rep=clamp(num(S.stats.rep)+1,0,100);
+  mp2News('🎁 '+v24MpMe().name+' ← '+nm+' '+got+' 선물 받음','asset');
+  pushLog('🏢 '+nm+'님이 '+got+'을(를) 선물했다. 내 명의로 들어왔다.','gold');
+  try{ mp2ChatAdd('🏢 '+got+' 잘 받았어! 고마워'); }catch(e){}
+  if(HAS_DOM) toast('🏢 '+nm+'님 선물 · '+got,'good');
+  save(true); render();
+}
+var MP2_BASE_ACTIN=mp2ActIn;
+mp2ActIn=function(a){
+  var k=a&&a.kind;
+  if(k==='asset'){ mp2AssetIn(a); return; }
+  if(k==='raid'){ mp2RaidIn(a); return; }
+  if(k==='raidres'){ mp2RaidResIn(a); return; }
+  if(k==='hire'){ mp2HireIn(a); return; }
+  if(k==='hireok'||k==='hireno'){ mp2HireResIn(a); return; }
+  if(k==='quit'){ mp2QuitIn(a); return; }
+  if(k==='fire'||k==='payup'||k==='promote'){ mp2JobInfoIn(a); return; }
+  return MP2_BASE_ACTIN(a);
+};
+var MP2_BASE_TICK=mp2Tick;
+mp2Tick=function(dom){
+  var r=MP2_BASE_TICK.apply(null,arguments);
+  try{
+    var mi=globalMonth(S.turn);
+    if(typeof S.mpStaffM==='undefined') S.mpStaffM=mi;
+    else if(S.mpStaffM!==mi){ S.mpStaffM=mi; mp2Payroll(); }
+  }catch(e){}
+  return r;
+};
+var MP2_BASE_ACT2=v24Act;
+v24Act=function(a,id,q){
+  if(MP2_BASE_ACT2(a,id,q)) return true;
+  switch(a){
+    case 'mp2_msg_open': mp2ChatOpen(id); return true;
+    case 'mp2_msg_send': mp2ChatSend2(id); return true;
+    case 'mp2_gift_open': mp2GiftOpen(id); return true;
+    case 'mp2_gift_go': mp2GiftGo(id,q); return true;
+    case 'mp2_ops':
+      UI.mp2tab='ops';
+      v24MpOpen();
+      return true;
+    case 'mp2_raid_open': mp2RaidOpen(id); return true;
+    case 'mp2_raid_send':
+      var rb=String(id||'').split(':');
+      mp2RaidSend(rb[0],rb.slice(1).join(':'));
+      return true;
+    case 'mp2_raid_defend': mp2RaidDefend(id); return true;
+    case 'mp2_raid_res': mp2RaidResolve(id,q); return true;
+    case 'mp2_raid_cancel': mp2RaidCancel(id); return true;
+    case 'mp2_staff_act':
+      var sa=String(id||'').split(':');
+      mp2StaffAct(sa.slice(1).join(':'),sa[0]);
+      return true;
+    case 'mp2_hire_open': mp2HireOpen(id); return true;
+    case 'mp2_hire_dept': mp2HireSet('dept',id); return true;
+    case 'mp2_hire_pay': mp2HireSet('pay',id); return true;
+    case 'mp2_hire_send': mp2HireSend(id); return true;
+    case 'mp2_hire_offer': mp2HireOfferOpen(); return true;
+    case 'mp2_hire_answer': mp2HireAnswer(id); return true;
+    case 'mp2_quit': mp2QuitJob(); return true;
+  }
+  return false;
+};
+
+/* =====================================================================
+   V33 — 💀 돈 뜯기 공작(해킹 · 보호비 · 사기 한방) + 👔 친구 스카우트
+   · 공격은 '제안'으로 가고, 당하는 쪽이 순순히 털리거나 역공을 고른다.
+   · 결과 금액(amt)은 공격자 기준 부호로 오간다: +면 공격자가 받고, -면 오히려 뜯긴다.
+   ===================================================================== */
+var MP2_DEPT=[['mkt','마케팅부','📣'],['fin','재무부','💰'],['sec','비서실','📝'],['sales','영업부','🤝'],['plan','전략기획실','🧠']];
+var MP2_ROLE=['사원','대리','과장','부장','임원'];
+function mp2DeptName(id){ var o=null; MP2_DEPT.forEach(function(x){ if(x[0]===id) o=x; }); return o?o[1]:'마케팅부'; }
+function mp2DeptEmoji(id){ var o=null; MP2_DEPT.forEach(function(x){ if(x[0]===id) o=x; }); return o?o[2]:'📣'; }
+function mp2RoleName(lv){ return MP2_ROLE[clamp(Math.round(num(lv))-1,0,4)]; }
+function mp2RaidInList(){ if(!Array.isArray(S.mpRaid)) S.mpRaid=[]; return S.mpRaid; }
+function mp2RaidOutList(){ if(!Array.isArray(S.mpRaidOut)) S.mpRaidOut=[]; return S.mpRaidOut; }
+function mp2StaffList(){ if(!Array.isArray(S.mpStaff)) S.mpStaff=[]; return S.mpStaff; }
+function mp2CanHire(){ return bizList().length>0||!!S.hq; }
+
+/* ---------------- 공격 측 ---------------- */
+function mp2RaidOpen(uid){
+  var p=mp2Peer(uid); if(!p){ toast('상대를 찾을 수 없습니다','bad'); return; }
+  var cash=num(S.cash), pc=num(p.cash);
+  var hackCost=Math.max(100000000,Math.min(50000000000,Math.round(cash*0.02)));
+  var demand=Math.min(Math.round(pc*0.10),1000000000000);
+  var tollAmt=Math.min(Math.round(pc*0.05),300000000000);
+  var stake=Math.max(100000000,Math.min(200000000000,Math.round(cash*0.03)));
+  var h='<div class="mp2-amt-h">💀 '+esc(p.name||'친구')+' · 현금 '+v24Won(pc)+'</div>';
+  h+='<div class="mp2-note">공작은 상대에게 <b>대응 선택지</b>가 뜨고, 상대가 반격하면 오히려 내 돈을 뜯길 수 있습니다.</div>';
+  h+='<button class="v24co" data-a="mp2_raid_send" data-id="hack:'+esc(uid)+'"><span class="v24coe">🏴‍☠️</span><span class="v24con"><b>비자금·계좌 해킹</b><span>비용 '+v24Won(hackCost)+' · 노리늄 액 '+v24Won(demand)+'</span></span><span class="tag gold">실행</span></button>';
+  h+='<button class="v24co" data-a="mp2_raid_send" data-id="toll:'+esc(uid)+'"><span class="v24coe">🔫</span><span class="v24con"><b>조직 보호비 강제 징수</b><span>요구 '+v24Won(tollAmt)+' · 보스·회장·정치인만 · '+(mp2CanToll()?'가능':'자격 없음')+'</span></span><span class="tag gold">실행</span></button>';
+  h+='<button class="v24co" data-a="mp2_raid_send" data-id="scam:'+esc(uid)+'"><span class="v24coe">🎰</span><span class="v24con"><b>빅딜·사기 판돈 한방</b><span>내 판돈 '+v24Won(stake)+' · 성공하면 크게, 지면 판돈이 넘어간다</span></span><span class="tag gold">실행</span></button>';
+  h+='<div class="mut" style="font-size:9.5px;line-height:1.5;margin-top:6px">해킹 90일 · 보호비 120일 · 사기 60일에 한 번. 상대가 거절·역공을 고르면 결과는 속보와 채팅으로 온다.</div>';
+  openModal('💀 돈 뜯기',h,mbtn('닫기','close',''));
+}
+function mp2CanToll(){
+  var t=String(v24MpTitle());
+  if(t==='보스'||t==='회장'||t==='대통령'||t==='시장'||t==='국회의원') return true;
+  return !!S.hq||netWorth()>=500000000000;
+}
+function mp2RaidSend(kind,uid){
+  var p=mp2Peer(uid); if(!p){ toast('상대를 찾을 수 없습니다','bad'); return; }
+  var cash=num(S.cash), pc=num(p.cash);
+  var key=String(kind);
+  var cd={hack:90,toll:120,scam:60}[key]||60;
+  var left=mp2Cool(uid,'raid'+key,cd);
+  if(left>0){ toast('이 공작은 '+left+'일 뒤 가능','bad'); return; }
+  var cost=0, amt=0, stake=0, lbl='';
+  if(key==='hack'){ cost=Math.max(100000000,Math.min(50000000000,Math.round(cash*0.02))); }
+  else if(key==='toll'){ if(!mp2CanToll()){ toast('보스·회장·정치인만 보호비를 징수할 수 있습니다','bad'); return; } }
+  else { stake=Math.max(100000000,Math.min(200000000000,Math.round(cash*0.03))); cost=0; }
+  if(key!=='scam'&&cash<cost){ toast('현금이 부족합니다 · '+v24Won(cost)+' 필요','bad'); return; }
+  var me=v24MpMe();
+  mp2CoolSet(uid,'raid'+key);
+  if(cost>0) cashMove((key==='hack'?'해킹 비용 · ':'')+String(p.name||'친구'),-cost);
+  var rec={rid:'r'+Date.now().toString(36)+Math.floor(Math.random()*999), to:String(uid), name:String(p.name||'친구'), atk:key, stake:stake, t:Date.now()};
+  mp2RaidOutList().push(rec);
+  if(mp2RaidOutList().length>12) S.mpRaidOut=S.mpRaidOut.slice(-12);
+  mp2PushAct(uid,'raid',0,{rid:rec.rid, atk:key, stake:stake, name:me.name, title:me.title, group:me.group});
+  var nm={hack:'🏴‍☠️ 계좌 해킹',toll:'🔫 보호비 징수',scam:'🎰 빅딜 사기'}[key];
+  mp2News(nm+' · '+me.name+' → '+(p.name||'친구'),'raid');
+  mp2ChatAdd(nm+' 😈 상대가 선택하면 결과 나온다');
+  pushLog(nm+'을(를) '+(p.name||'친구')+'님에게 걸었다. (상대 응답 대기)','bad');
+  toast('공작 발송 · 상대 대응 대기','');
+  save(true); render(); closeModal();
+  mp2SyncNow();
+}
+function mp2RaidCancel(rid){
+  var list=mp2RaidOutList();
+  var rec=null; list.forEach(function(x){ if(x.rid===rid) rec=x; });
+  if(!rec) return;
+  S.mpRaidOut=list.filter(function(x){ return x.rid!==rid; });
+  pushLog('💀 '+rec.name+'님에게 건 공작을 취소했다.','');
+  save(true); render();
+}
+
+/* ---------------- 방어 측 (긴급 대응) ---------------- */
+function mp2RaidDefend(rid){
+  var list=mp2RaidInList(), r=null;
+  list.forEach(function(x){ if(x.rid===rid) r=x; });
+  if(!r){ toast('대응할 공작이 없습니다','bad'); return; }
+  var cash=num(S.cash), nm=String(r.name||'친구');
+  var demand=r.atk==='hack'?Math.min(Math.round(cash*0.10),1000000000000):(r.atk==='toll'?Math.min(Math.round(cash*0.05),300000000000):0);
+  var h='<div class="mp2-cheque-top" style="color:#ef4444">🚨 긴급 대응 — 공작이 들어왔다</div>';
+  h+='<div class="v24band">'+esc(nm)+' · '+(r.atk==='hack'?'🏴‍☠️ 계좌 해킹':(r.atk==='toll'?'🔫 조직 보호비':'🎰 빅딜 사기'))+'</div>';
+  h+='<div class="kv"><span class="k">내 현금</span><span class="v mono">'+v24Won(cash)+'</span></div>';
+  if(r.atk==='hack'){
+    var cost=Math.max(100000000,Math.round(cash*0.03));
+    h+='<div class="mp2-note">상대가 내 계좌를 뚫으려 한다. <b>요구 '+v24Won(demand)+'</b> — 넘기면 끝나지만, 보안팀을 쓰면 오히려 상대 돈을 뜯을 수 있다.</div>';
+    h+='<button class="btn full" data-a="mp2_raid_res" data-id="'+esc(rid)+'" data-q="pay" style="margin-top:4px">😔 순순히 넘긴다 (-'+v24Won(demand)+')</button>';
+    h+='<button class="btn pri full" data-a="mp2_raid_res" data-id="'+esc(rid)+'" data-q="counter" style="margin-top:4px">🛡️ 보안팀 역해킹 (비용 '+v24Won(cost)+' · 55% 성공)</button>';
+    h+='<div class="mut" style="font-size:9.5px;margin-top:4px">역해킹 성공 시 상대 현금의 12%(최대 1조)를 내가 가져오고, 실패하면 피해가 1.5배가 됩니다.</div>';
+  } else if(r.atk==='toll'){
+    h+='<div class="mp2-note">상대가 조직을 동원해 <b>보호비 '+v24Won(demand)+'</b>을 요구한다. 내면 조용하지만, 버티면 매출이 흔들리는 대신 상대 평판이 깎인다.</div>';
+    h+='<button class="btn full" data-a="mp2_raid_res" data-id="'+esc(rid)+'" data-q="pay" style="margin-top:4px">💸 보호비 낸다 (-'+v24Won(demand)+')</button>';
+    h+='<button class="btn pri full" data-a="mp2_raid_res" data-id="'+esc(rid)+'" data-q="refuse" style="margin-top:4px">✊ 조직 동원으로 버틴다 (매출 -12% 30일)</button>';
+  } else {
+    var st=Math.max(1,Math.round(num(r.stake)));
+    h+='<div class="mp2-note">상대가 <b>판돈 '+v24Won(st)+'</b>을 걸고 “빅딜”을 제안했다. 수락하면 반반 승부, 역배팅하면 승률을 바꿔 두 배로 받아친다.</div>';
+    h+='<button class="btn pri full" data-a="mp2_raid_res" data-id="'+esc(rid)+'" data-q="accept" style="margin-top:4px">🎲 도전 수락 (50%)</button>';
+    h+='<button class="btn full" data-a="mp2_raid_res" data-id="'+esc(rid)+'" data-q="counterbet" style="margin-top:4px">🔥 역배팅 (55% · 이기면 두 배, 지면 두 배)</button>';
+    h+='<button class="btn full" data-a="mp2_raid_res" data-id="'+esc(rid)+'" data-q="ignore" style="margin-top:4px">🙅 무시한다 (판돈은 상대에게 돌려줌)</button>';
+  }
+  openModal('🚨 긴급 대응',h,mbtn('나중에','close',''));
+}
+function mp2RaidResolve(rid,choice){
+  var list=mp2RaidInList(), r=null;
+  list.forEach(function(x){ if(x.rid===rid) r=x; });
+  if(!r){ toast('대응할 공작이 없습니다','bad'); return; }
+  var p=mp2Peer(r.from)||{};
+  var pn=String(r.name||p.name||'친구');
+  var cash=Math.max(0,num(S.cash)), pc=Math.max(0,num(p.cash));
+  var amt=0, res=String(choice), msg='';
+  if(r.atk==='hack'){
+    var demand=Math.min(Math.round(cash*0.10),1000000000000);
+    if(choice==='pay'){ amt=demand; msg='계좌해킹 '+won(demand)+' 털렸다'; }
+    else {
+      var cost=Math.max(100000000,Math.round(cash*0.03));
+      if(cash<cost){ toast('보안팀 비용이 부족합니다','bad'); return; }
+      cashMove('보안팀 역해킹 · '+pn,-cost);
+      var wins=Math.random()<0.55;
+      if(wins){ amt=-Math.min(Math.round(pc*0.12),1000000000000); msg='역해킹 성공 — 오히려 상대 돈을 털었다!'; }
+      else { amt=Math.round(demand*1.5); msg='역해킹 실패 — 피해가 커졌다'; }
+    }
+  } else if(r.atk==='toll'){
+    var toll=Math.min(Math.round(cash*0.05),300000000000);
+    if(choice==='pay'){ amt=toll; msg='보호비 '+won(toll)+' 납부'; }
+    else {
+      amt=0; msg='보호비 거부 — 조직이 매출을 흔든다';
+      addBuff('조직 보호비 거절 · 반발', -0.12, 30, 0, 'mp_toll');
+      S.stats.rep=clamp(num(S.stats.rep)-1,0,100);
+      p.risk=clamp(num(p.risk)+3,0,100);
+      mp2News('✊ '+v24MpMe().name+' 보호비 거부 · '+pn+' 조직 타격','raid');
+    }
+  } else {
+    var st=Math.max(1,Math.round(num(r.stake)));
+    if(choice==='ignore'){ amt=-st; msg='빅딜 제안 거절 · 판돈 반환'; }
+    else if(choice==='accept'){
+      var wonIt=Math.random()<0.5;
+      amt=wonIt?-Math.min(st,pc):Math.min(Math.round(cash*0.08),200000000000);
+      if(amt>cash) amt=cash;
+      msg=wonIt?'빅딜 승리 — 상대 판돈 '+won(st)+' 획득':'빅딜 패배 — 판돈을 잃었다';
+    } else {
+      var bet=Math.max(1,Math.round(st*2));
+      var win2=Math.random()<0.55;
+      amt=win2?-Math.min(bet,Math.max(pc,bet)):(Math.min(bet,cash));
+      msg=win2?'역배팅 성공 — 두 배로 받아쳤다!':'역배팅 실패 — 두 배로 잃었다';
+    }
+  }
+  if(amt>0&&amt>cash) amt=cash;
+  if(amt) cashMove('공작 결산 · '+pn,-amt);
+  S.mpRaid=list.filter(function(x){ return x.rid!==rid; });
+  mp2PushAct(String(r.from),'raidres',0,{rid:String(rid), atk:String(r.atk), res:res, amt:amt, msg:String(msg).slice(0,60)});
+  pushLog((amt<0?'💰 ':'💸 ')+pn+' 공작 대응 — '+(amt<0?'+'+won(-amt):won(-amt))+' · '+msg, amt<0?'gold':'bad');
+  mp2ChatAdd((amt<0?'🛡️ ':'😔 ')+msg);
+  if(HAS_DOM) toast((amt<0?'🛡️ ':'💀 ')+msg, amt<0?'good':'bad');
+  save(true); render(); closeModal();
+  mp2SyncNow();
+}
+function mp2RaidResIn(a){
+  var dd=(a&&a.data&&typeof a.data==='object')?a.data:{};
+  var rid=String(dd.rid||'');
+  var rec=null, list=mp2RaidOutList();
+  list.forEach(function(x){ if(x.rid===rid) rec=x; });
+  if(!rec) return;
+  S.mpRaidOut=list.filter(function(x){ return x.rid!==rid; });
+  var amt=Math.round(num(dd.amt));
+  var pn=String(a&&a.fromName||rec.name||'친구');
+  var msg=String(dd.msg||'').slice(0,60);
+  if(amt) cashMove('공작 결산 · '+pn, amt);
+  pushLog((amt>=0?'💰 ':'💸 ')+pn+' 대응 — '+(amt>0?'+'+won(amt):won(amt))+' · '+msg, amt>0?'gold':'bad');
+  mp2News('⚔️ '+pn+' 대응 — '+msg,'raid');
+  mp2ChatAdd((amt>=0?'💰 ':'💸 ')+'공작 결과 '+(amt>0?'+'+won(amt):won(amt))+' · '+msg);
+  if(HAS_DOM) toast('⚔️ '+pn+' 대응 · '+(amt>0?'+'+won(amt):won(amt)), amt>0?'good':'bad');
+  save(true); render();
+}
+
+/* ---------------- 👔 친구 스카우트 ---------------- */
+function mp2HireOpen(uid){
+  var p=mp2Peer(uid); if(!p){ toast('상대를 찾을 수 없습니다','bad'); return; }
+  if(!mp2CanHire()){ toast('사업체나 본사가 있어야 친구를 고용할 수 있습니다','bad'); return; }
+  UI.mp2hire={uid:String(uid), dept:'mkt', pay:String(Math.max(1000000,Math.round(netWorth()*0.0005/1000000)*1000000))};
+  var st=UI.mp2hire;
+  var h='<div class="mp2-amt-h">👔 '+esc(p.name||'친구')+' 스카우트</div>';
+  h+='<div class="mp2-note">내 회사의 임원·직원으로 모십니다. 상대가 수락하면 내 직원 명부에 올라 매출 보너스가 붙고, 매달 월급날에 상대 계좌로 월급이 입금됩니다.</div>';
+  h+='<div class="v21chips">';
+  MP2_DEPT.forEach(function(x){ h+='<button class="v21chip'+(st.dept===x[0]?' on':'')+'" data-a="mp2_hire_dept" data-id="'+x[0]+'">'+x[2]+' '+x[1]+'</button>'; });
+  h+='</div>';
+  h+='<div class="v24rule"><div class="rl"><span>월급</span><span class="v24nw"><input class="ginput" id="mp2HirePay" inputmode="numeric" value="'+esc(st.pay)+'"><em>원</em></span></div><div class="rn">매달 같은 날 상대에게 입금됩니다.</div></div>';
+  h+='<div class="v21chips">';
+  [5000000,20000000,100000000,500000000].forEach(function(a){ h+='<button class="v21chip" data-a="mp2_hire_pay" data-id="'+a+'">'+won(a)+'</button>'; });
+  h+='</div>';
+  h+='<button class="btn pri full" data-a="mp2_hire_send" data-id="'+esc(uid)+'" style="margin-top:8px">👔 채용 제안 보내기</button>';
+  if(mp2StaffList().some(function(x){ return String(x.uid)===String(uid); })) h+='<div class="mut" style="font-size:9.5px;margin-top:4px">이미 제안/고용된 친구입니다 — 공작 탭의 친구 직원 명부에서 관리하세요.</div>';
+  openModal('👔 스카우트',h,mbtn('취소','close',''));
+}
+function mp2HireSet(kind,v){
+  var st=UI.mp2hire||{};
+  if(kind==='dept') st.dept=String(v);
+  else st.pay=String(Math.max(0,Math.round(parseFloat(v)||0)));
+  UI.mp2hire=st;
+  mp2HireOpen(st.uid);
+}
+function mp2HireSend(uid){
+  var p=mp2Peer(uid); if(!p) return;
+  var st=UI.mp2hire||{};
+  var el=(typeof document!=='undefined')?document.getElementById('mp2HirePay'):null;
+  var pay=Math.max(0,Math.round(parseFloat(String(el?el.value:st.pay).replace(/[^0-9]/g,'')||'0')||0));
+  if(pay<1000000){ toast('월급은 100만원 이상으로 제시하세요','bad'); return; }
+  var dept=String(st.dept||'mkt');
+  var me=v24MpMe();
+  var list=mp2StaffList();
+  var ex=null; list.forEach(function(x){ if(String(x.uid)===String(uid)) ex=x; });
+  if(ex&&ex.status==='active'){ toast('이미 내 직원입니다','bad'); return; }
+  var rec={uid:String(uid), name:String(p.name||'친구'), dept:dept, role:'offer', lv:1, pay:pay, since:S.turn, status:'offer', group:String(p.group||'')};
+  if(ex) list.splice(list.indexOf(ex),1);
+  list.push(rec);
+  mp2PushAct(String(uid),'hire',pay,{dept:dept, pay:pay, fromName:me.name, group:me.group||''});
+  mp2News('👔 '+me.name+' → '+(p.name||'친구')+' 채용 제안 · '+mp2DeptName(dept)+' 월급 '+v24Won(pay),'hire');
+  mp2ChatAdd('👔 우리 회사 '+mp2DeptName(dept)+'로 모시고 싶어요 (월급 '+won(pay)+')');
+  pushLog('👔 '+(p.name||'친구')+'님에게 '+mp2DeptName(dept)+' 채용 제안을 보냈다.','gold');
+  toast('채용 제안 전송','good');
+  save(true); render(); closeModal();
+  mp2SyncNow();
+}
+/* 친구(직원) 측 */
+function mp2HireIn(a){
+  var dd=(a&&a.data&&typeof a.data==='object')?a.data:{};
+  var pay=Math.max(0,Math.round(num(dd.pay||a.amt)));
+  var dept=String(dd.dept||'mkt');
+  S.mpOffer={from:String(a.from||''), name:String(a.fromName||'친구'), group:String(dd.group||''), dept:dept, pay:pay, t:Date.now()};
+  if(HAS_DOM&&!modalOpen) mp2HireOfferOpen();
+  else if(HAS_DOM) toast('👔 '+String(a.fromName||'친구')+'님 채용 제안','');
+  mp2News('👔 '+String(a.fromName||'친구')+' 채용 제안 도착','hire');
+  save(true); render();
+}
+function mp2HireOfferOpen(){
+  var o=S.mpOffer; if(!o){ toast('대기 중인 제안이 없습니다','bad'); return; }
+  var h='<div class="mp2-amt-h">👔 '+esc(o.name||'친구')+'님 채용 제안</div>';
+  h+='<div class="kv"><span class="k">회사</span><span class="v">'+esc(o.group||o.name)+'</span></div>';
+  h+='<div class="kv"><span class="k">부서</span><span class="v">'+mp2DeptEmoji(o.dept)+' '+mp2DeptName(o.dept)+'</span></div>';
+  h+='<div class="kv"><span class="k">월급</span><span class="v mono">'+won(o.pay)+'</span></div>';
+  h+='<div class="mp2-note">수락하면 친구 회사의 '+mp2DeptName(o.dept)+' 직원이 되고, 매달 월급이 내 계좌로 입금됩니다. 회사 이익은 상대에게 붙지만 내 쪽에도 경력·인맥이 쌓입니다.</div>';
+  h+='<button class="btn pri full" data-a="mp2_hire_answer" data-id="ok" style="margin-top:6px">✍️ 수락한다</button>';
+  h+='<button class="btn full" data-a="mp2_hire_answer" data-id="no" style="margin-top:4px">🙅 거절한다</button>';
+  openModal('👔 채용 제안',h,mbtn('나중에','close',''));
+}
+function mp2HireAnswer(ok){
+  var o=S.mpOffer; if(!o) return;
+  if(String(ok)==='ok'){
+    S.mpJob={boss:String(o.from||''), bossName:String(o.name||'친구'), group:String(o.group||''), dept:String(o.dept||'mkt'), lv:1, pay:Math.max(0,Math.round(num(o.pay))), since:S.turn};
+    mp2PushAct(String(o.from),'hireok',num(o.pay),{dept:o.dept, pay:o.pay, role:'사원'});
+    pushLog('👔 '+o.name+'님 회사 '+mp2DeptName(o.dept)+' 입사 — 월급 '+won(o.pay),'good');
+    if(HAS_DOM) toast('👔 입사 완료 · 월급 '+won(o.pay),'good');
+  } else {
+    mp2PushAct(String(o.from),'hireno',0,{});
+    pushLog('👔 '+o.name+'님 채용 제안을 거절했다.','');
+  }
+  S.mpOffer=null;
+  save(true); render(); closeModal();
+  mp2SyncNow();
+}
+function mp2HireResIn(a){
+  var dd=(a&&a.data&&typeof a.data==='object')?a.data:{};
+  var uid=String(a.from||'');
+  var list=mp2StaffList(), rec=null;
+  list.forEach(function(x){ if(String(x.uid)===uid) rec=x; });
+  if(!rec||rec.status!=='offer') return;
+  var pn=String(a.fromName||rec.name||'친구');
+  if(a.kind==='hireok'){
+    rec.status='active'; rec.dept=String(dd.dept||rec.dept); rec.pay=Math.max(0,Math.round(num(dd.pay||rec.pay))); rec.lv=1; rec.since=S.turn;
+    addBuff('친구 임원 · '+pn,0.05,32,0,'mpst_'+uid);
+    pushLog('👔 '+pn+'님이 입사를 수락했다 — '+mp2DeptName(rec.dept)+' 월급 '+v24Won(rec.pay),'gold');
+    mp2News('👔 '+pn+' 입사 · '+mp2DeptName(rec.dept),'hire');
+    if(HAS_DOM) toast('👔 '+pn+'님 입사','good');
+  } else {
+    S.mpStaff=list.filter(function(x){ return String(x.uid)!==uid; });
+    pushLog('👔 '+pn+'님이 채용 제안을 거절했다.','');
+  }
+  save(true); render();
+}
+function mp2StaffAct(uid,kind){
+  var list=mp2StaffList(), rec=null;
+  list.forEach(function(x){ if(String(x.uid)===String(uid)) rec=x; });
+  if(!rec){ toast('직원을 찾을 수 없습니다','bad'); return; }
+  var pn=String(rec.name||'친구');
+  if(kind==='fire'){
+    S.mpStaff=list.filter(function(x){ return String(x.uid)!==String(uid); });
+    mp2PushAct(String(uid),'fire',0,{});
+    mp2News('👔 '+pn+' 해고','hire');
+    pushLog('👔 '+pn+'님을 해고했다.','bad');
+    toast('해고 완료','bad');
+  } else if(kind==='raise'){
+    rec.pay=Math.max(0,Math.round(num(rec.pay)*1.1));
+    mp2PushAct(String(uid),'payup',num(rec.pay),{pay:rec.pay});
+    pushLog('👔 '+pn+'님 월급 인상 → '+v24Won(rec.pay),'gold');
+    toast('월급 인상','good');
+  } else if(kind==='promote'){
+    if(num(rec.lv)>=5){ toast('이미 임원입니다','bad'); return; }
+    rec.lv=clamp(Math.round(num(rec.lv))+1,1,5);
+    rec.pay=Math.max(0,Math.round(num(rec.pay)*1.2));
+    mp2PushAct(String(uid),'promote',num(rec.pay),{pay:rec.pay, lv:rec.lv});
+    mp2News('🎖️ '+pn+' '+mp2RoleName(rec.lv)+' 승진','hire');
+    pushLog('🎖️ '+pn+'님을 '+mp2RoleName(rec.lv)+'(으)로 승진시켰다. 월급 '+v24Won(rec.pay),'gold');
+    toast('승진 · '+mp2RoleName(rec.lv),'good');
+  }
+  save(true); render();
+  mp2SyncNow();
+}
+function mp2JobInfoIn(a){
+  var dd=(a&&a.data&&typeof a.data==='object')?a.data:{};
+  var pn=String(a&&a.fromName||'사장');
+  if(a.kind==='fire'){
+    if(S.mpJob){ pushLog('👔 '+pn+'님 회사에서 해고됐다.','bad'); if(HAS_DOM) toast('👔 해고됨','bad'); S.mpJob=null; }
+  } else if(a.kind==='quit'){
+    if(S.mpJob){ pushLog('👔 '+pn+' 사직서를 접수했다.',''); S.mpJob=null; }
+  } else if(S.mpJob&&String(a.from)===String(S.mpJob.boss)){
+    if(a.kind==='payup'||a.kind==='promote'){
+      S.mpJob.pay=Math.max(0,Math.round(num(dd.pay||S.mpJob.pay)));
+      if(dd.lv) S.mpJob.lv=clamp(Math.round(num(dd.lv)),1,5);
+      pushLog('🎖️ '+pn+'님 회사 — '+(a.kind==='promote'?'승진 ':'월급 인상 ')+mp2RoleName(S.mpJob.lv)+' · '+won(S.mpJob.pay),'gold');
+      if(HAS_DOM) toast('🎖️ '+(a.kind==='promote'?'승진':'월급 인상'),'good');
+    }
+  }
+  save(true); render();
+}
+function mp2QuitJob(){
+  var j=S.mpJob; if(!j){ toast('재직 중인 회사가 없습니다','bad'); return; }
+  mp2PushAct(String(j.boss),'quit',0,{});
+  mp2News('🚪 '+v24MpMe().name+' 사직서 제출 · '+String(j.group||j.bossName),'hire');
+  pushLog('🚪 '+(j.group||j.bossName)+'에 사직서를 냈다.','');
+  S.mpJob=null;
+  save(true); render(); closeModal();
+  mp2SyncNow();
+}
+function mp2Payroll(){
+  var list=mp2StaffList(), total=0, n=0;
+  list.forEach(function(st){
+    if(st.status!=='active') return;
+    var pay=Math.max(0,Math.round(num(st.pay)));
+    if(pay>0){
+      total+=pay; n++;
+      v24Mp().outbox.push({id:'w'+Date.now().toString(36)+Math.random().toString(36).slice(2,7), to:String(st.uid), amt:pay, t:Date.now()});
+    }
+    addBuff('친구 임원 · '+String(st.name||'친구'),0.05*Math.max(1,Math.round(num(st.lv))),32,0,'mpst_'+st.uid);
+  });
+  if(total>0){
+    cashMove('친구 임원 월급 · '+n+'명',-total);
+    pushLog('👔 친구 임원 월급 '+v24Won(total)+' 지급 — 매출 보너스가 붙었다.','gold');
+  }
+}
+function mp2RaidPanel(){
+  var inl=mp2RaidInList(), outl=mp2RaidOutList(), staff=mp2StaffList();
+  var h='';
+  if(inl.length){
+    h+='<div class="mp2-err" style="border-left-color:#ef4444">🚨 대응 대기 공작 '+inl.length+'건 — 공격한 친구가 기다리고 있습니다</div>';
+    inl.slice(0,3).forEach(function(r){
+      h+='<div class="v24rule"><div class="rl"><span>'+(r.atk==='hack'?'🏴‍☠️ 계좌 해킹':(r.atk==='toll'?'🔫 보호비':'🎰 빅딜 사기'))+' · '+esc(r.name||'친구')+'</span><b class="rv">대응</b></div>';
+      h+='<button class="btn xs pri full" data-a="mp2_raid_defend" data-id="'+esc(r.rid)+'" style="margin-top:4px">🚨 긴급 대응 열기</button></div>';
+    });
+  }
+  if(outl.length){
+    h+='<div class="v24sub">💀 내가 건 공작 · 상대 응답 대기</div>';
+    outl.slice(0,3).forEach(function(r){
+      h+='<div class="v24rule"><div class="rl"><span>'+(r.atk==='hack'?'🏴‍☠️ 계좌 해킹':(r.atk==='toll'?'🔫 보호비':'🎰 빅딜 사기'))+' · '+esc(r.name||'친구')+'</span><b class="rv">⏳ 대기</b></div>';
+      h+='<button class="btn xs full" data-a="mp2_raid_cancel" data-id="'+esc(r.rid)+'" style="margin-top:3px">취소</button></div>';
+    });
+  }
+  if(staff.length){
+    h+='<div class="v24sub">👔 친구 직원 명부</div>';
+    staff.forEach(function(st){
+      var act=st.status==='active';
+      h+='<div class="v24rule"><div class="rl"><span>'+mp2DeptEmoji(st.dept)+' '+esc(st.name||'친구')+' <span class="mut" style="font-size:9px">'+mp2DeptName(st.dept)+' · '+mp2RoleName(st.lv)+'</span></span><b class="rv">'+v24Won(st.pay)+'/월</b></div>';
+      h+='<div class="rn">'+(act?'재직 중':'수락 대기')+'</div>';
+      if(act){
+        h+='<div class="v21chips" style="margin-top:3px">';
+        h+='<button class="v21chip" data-a="mp2_staff_act" data-id="raise:'+esc(st.uid)+'">💰 월급 인상</button>';
+        h+='<button class="v21chip" data-a="mp2_staff_act" data-id="promote:'+esc(st.uid)+'">🎖️ 승진</button>';
+        h+='<button class="v21chip" data-a="mp2_staff_act" data-id="fire:'+esc(st.uid)+'">🚪 해고</button>';
+        h+='</div>';
+      }
+      h+='</div>';
+    });
+  }
+  return h;
+}
+function mp2RaidIn(a){
+  var dd=(a&&a.data&&typeof a.data==='object')?a.data:{};
+  var rid=String(dd.rid||'');
+  if(!rid) return;
+  var list=mp2RaidInList();
+  if(list.some(function(x){ return x.rid===rid; })) return;
+  var rec={rid:rid, from:String(a.from||''), name:String(dd.name||a.fromName||'친구'), atk:String(dd.atk||'hack'), stake:Math.max(0,Math.round(num(dd.stake))), t:Date.now()};
+  list.push(rec);
+  if(list.length>10) S.mpRaid=list.slice(-10);
+  save(true); render();
+  if(HAS_DOM&&!modalOpen) mp2RaidDefend(rid);
+  else if(HAS_DOM) toast('🚨 '+rec.name+'님 공작 도착 — 대응 필요','bad');
+}
+function mp2QuitIn(a){
+  var uid=String(a&&a.from||'');
+  var list=mp2StaffList(), hit=null;
+  list.forEach(function(x){ if(String(x.uid)===uid) hit=x; });
+  if(!hit) return;
+  S.mpStaff=list.filter(function(x){ return String(x.uid)!==uid; });
+  pushLog('🚪 '+String(hit.name||'친구')+'님이 사직서를 냈다.','bad');
+  mp2News('🚪 '+String(hit.name||'친구')+' 사직','hire');
+  if(HAS_DOM) toast('🚪 '+String(hit.name||'친구')+' 사직','bad');
+  save(true); render();
+}
+function mp2JobCard(){
+  var j=S.mpJob;
+  var h='';
+  if(j){
+    h+='<div class="ph-card" style="margin-bottom:5px;border-color:#e9b64d"><div class="k">🏢 재직 중 · '+esc(mp2DeptName(j.dept))+'</div>';
+    h+='<div class="v" style="font-size:13px">'+esc(j.group||j.bossName)+'</div>';
+    h+='<div class="k" style="margin-top:2px">'+esc(mp2RoleName(j.lv))+' · 월급 '+won(j.pay)+'</div>';
+    h+='<button class="btn xs full" data-a="mp2_quit" style="margin-top:4px">🚪 사직서 제출</button></div>';
+  }
+  if(S.mpOffer){
+    h+='<div class="ph-card" style="margin-bottom:5px;border-color:#4d8df6"><div class="k">👔 채용 제안 도착</div>';
+    h+='<div class="v" style="font-size:13px">'+esc(S.mpOffer.group||S.mpOffer.name)+'</div>';
+    h+='<div class="k" style="margin-top:2px">'+esc(mp2DeptName(S.mpOffer.dept))+' · 월급 '+won(S.mpOffer.pay)+'</div>';
+    h+='<button class="btn xs pri full" data-a="mp2_hire_offer" style="margin-top:4px">제안 확인하기</button></div>';
+  }
+  var inl=mp2RaidInList();
+  inl.forEach(function(r){
+    h+='<div class="ph-card" style="margin-bottom:5px;border-color:#ef4444"><div class="k">🚨 대응 대기 공작</div>';
+    h+='<div class="v" style="font-size:13px">'+esc(r.name||'친구')+' · '+(r.atk==='hack'?'🏴‍☠️ 해킹':(r.atk==='toll'?'🔫 보호비':'🎰 사기'))+'</div>';
+    h+='<button class="btn xs pri full" data-a="mp2_raid_defend" data-id="'+esc(r.rid)+'" style="margin-top:4px">🚨 긴급 대응</button></div>';
+  });
+  return h;
+}
+
 /* 주가 대량 매매 → 방 전체 시세 영향 */
-function mp2TradeNews(sid,side,amt){
+function mp2TradeNews(sid,side,amt,imp){
   try{
     var m=v24Mp();
     if(!m.room.id||!m.on) return;
-    mp2PushAct('*','trade',amt,{sid:String(sid),side:String(side)});
+    mp2PushAct('*','trade',amt,{sid:String(sid),side:String(side),imp:Math.round(num(imp)*10000)/10000});
     mp2News('📊 '+v24MpMe().name+' '+(side==='buy'?'매수':'매도')+' '+v24Won(amt),'trade');
     mp2SyncNow();
   }catch(e){}
@@ -34449,7 +35573,15 @@ if(typeof globalThis!=='undefined'){
     v24ExtCost:v24ExtCost, v24FleetMonthly:v24FleetMonthly, v24FleetDeduction:v24FleetDeduction, v24CoRows:v24CoRows, v24CoVal:v24CoVal,
     v24StakeGo:v24StakeGo, v24StakeOpen:v24StakeOpen, v24AcqGo:v24AcqGo, v24Dip:v24Dip, v24BldCard:v24BldCard, v24LandCard:v24LandCard,
     v24Mp:v24Mp, v24MpCode:v24MpCode, v24MpJoin:v24MpJoin, v24MpSendOpen:v24MpSendOpen, v24MpLeave:v24MpLeave, v24MpCreate:v24MpCreate, v24MpJoin:v24MpJoin, v24MpSync:v24MpSync, v24MpSendGo:v24MpSendGo, v24MpClaim:v24MpClaim,
-    v24MpPeerAct:v24MpPeerAct, v24MpOpen:v24MpOpen, v24MpMe:v24MpMe, v24MpNews:v24MpNews, v24MpMergeRoom:v24MpMergeRoom, v24MpApplyRoom:v24MpApplyRoom
+    v24MpPeerAct:v24MpPeerAct, v24MpOpen:v24MpOpen, v24MpMe:v24MpMe, v24MpNews:v24MpNews, v24MpMergeRoom:v24MpMergeRoom, v24MpApplyRoom:v24MpApplyRoom,
+    rkRows:rkRows, rkRankInfo:rkRankInfo, rkEnsure:rkEnsure, rkMyValue:rkMyValue, rkCycle:rkCycle,
+    pxImpact:pxImpact, stockCap:stockCap, coinCap:coinCap, stockDefById:stockDefById,
+    coinBuy:coinBuy, coinSell:coinSell, coinPrice:coinPrice, mp2CoPayload:mp2CoPayload, mp2EconPayload:mp2EconPayload,
+    mp2SharedBoardCard:mp2SharedBoardCard, mp2EconTouch:mp2EconTouch, mp2CoTouch:mp2CoTouch, stepStocks:stepStocks,
+    phOnline:phOnline, mp2RaidOpen:mp2RaidOpen, mp2RaidSend:mp2RaidSend, mp2RaidDefend:mp2RaidDefend, mp2RaidResolve:mp2RaidResolve,
+    mp2HireOpen:mp2HireOpen, mp2HireSend:mp2HireSend, mp2HireAnswer:mp2HireAnswer, mp2StaffAct:mp2StaffAct, mp2Payroll:mp2Payroll,
+    mp2GiftOpen:mp2GiftOpen, mp2GiftGo:mp2GiftGo, mp2RaidInList:mp2RaidInList, mp2RaidOutList:mp2RaidOutList, mp2StaffList:mp2StaffList,
+    mp2Peer:mp2Peer, mp2Others:mp2Others, mp2SharedAdopt:mp2SharedAdopt, mp2Lww:mp2Lww, mp2AssetIn:mp2AssetIn, propDef:propDef
   };
 }
 })();
