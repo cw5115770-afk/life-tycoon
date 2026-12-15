@@ -34958,9 +34958,9 @@ function mp2RaidDefend(rid){
   if(r.atk==='hack'){
     var cost=Math.max(100000000,Math.round(cash*0.03));
     h+='<div class="mp2-note">상대가 내 계좌를 뚫으려 한다. <b>요구 '+v24Won(demand)+'</b> — 넘기면 끝나지만, 보안팀을 쓰면 오히려 상대 돈을 뜯을 수 있다.</div>';
-    h+='<button class="btn full" data-a="mp2_raid_res" data-id="'+esc(rid)+'" data-q="pay" style="margin-top:4px">😔 순순히 넘긴다 (-'+v24Won(demand)+')</button>';
-    h+='<button class="btn pri full" data-a="mp2_raid_res" data-id="'+esc(rid)+'" data-q="counter" style="margin-top:4px">🛡️ 보안팀 역해킹 (비용 '+v24Won(cost)+' · 55% 성공)</button>';
-    h+='<div class="mut" style="font-size:9.5px;margin-top:4px">역해킹 성공 시 상대 현금의 12%(최대 1조)를 내가 가져오고, 실패하면 피해가 1.5배가 됩니다.</div>';
+    h+='<button class="btn full" data-a="mp2_raid_res" data-id="'+esc(rid)+'" data-q="pay" style="margin-top:4px">😔 그냥 넘긴다 (-'+v24Won(demand)+')</button>';
+    h+='<button class="btn pri full" data-a="mp2_raid_res" data-id="'+esc(rid)+'" data-q="counter" style="margin-top:4px">🛡️ 보안팀 역해킹 · 55%</button>';
+    h+='<div class="mut" style="font-size:9.5px;margin-top:4px">비용 '+v24Won(cost)+' · 성공하면 상대 현금의 12%(최대 1조)를 내가 가져오고, 실패하면 피해가 1.5배가 됩니다.</div>';
   } else if(r.atk==='toll'){
     h+='<div class="mp2-note">상대가 조직을 동원해 <b>보호비 '+v24Won(demand)+'</b>을 요구한다. 내면 조용하지만, 버티면 매출이 흔들리는 대신 상대 평판이 깎인다.</div>';
     h+='<button class="btn full" data-a="mp2_raid_res" data-id="'+esc(rid)+'" data-q="pay" style="margin-top:4px">💸 보호비 낸다 (-'+v24Won(demand)+')</button>';
@@ -34969,7 +34969,8 @@ function mp2RaidDefend(rid){
     var st=Math.max(1,Math.round(num(r.stake)));
     h+='<div class="mp2-note">상대가 <b>판돈 '+v24Won(st)+'</b>을 걸고 “빅딜”을 제안했다. 수락하면 반반 승부, 역배팅하면 승률을 바꿔 두 배로 받아친다.</div>';
     h+='<button class="btn pri full" data-a="mp2_raid_res" data-id="'+esc(rid)+'" data-q="accept" style="margin-top:4px">🎲 도전 수락 (50%)</button>';
-    h+='<button class="btn full" data-a="mp2_raid_res" data-id="'+esc(rid)+'" data-q="counterbet" style="margin-top:4px">🔥 역배팅 (55% · 이기면 두 배, 지면 두 배)</button>';
+    h+='<button class="btn full" data-a="mp2_raid_res" data-id="'+esc(rid)+'" data-q="counterbet" style="margin-top:4px">🔥 역배팅 · 55%</button>';
+    h+='<div class="mut" style="font-size:9.5px;margin-top:4px">역배팅은 이기면 판돈의 두 배를 받고, 지면 두 배로 잃습니다.</div>';
     h+='<button class="btn full" data-a="mp2_raid_res" data-id="'+esc(rid)+'" data-q="ignore" style="margin-top:4px">🙅 무시한다 (판돈은 상대에게 돌려줌)</button>';
   }
   openModal('🚨 긴급 대응',h,mbtn('나중에','close',''));
