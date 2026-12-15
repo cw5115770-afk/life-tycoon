@@ -13901,7 +13901,7 @@ function phHome(){
   h+='<button class="ph-app" data-a="ph_open" data-id="estate"><span class="ic">🏢</span><span>부동산</span></button>';
   h+='<button class="ph-app" data-a="ph_open" data-id="news"><span class="ic">📰</span><span>뉴스</span></button>';
   var __mpn=Object.keys(v24Mp().players||{}).length;
-  var __raidn=(function(){ try{ return Object.keys(mp2().raidIn||{}).length; }catch(e){ return 0; } })();
+  var __raidn=(function(){ try{ return mp2RaidInList().length+mp2WarInList().length; }catch(e){ return 0; } })();
   h+='<button class="ph-app" data-a="ph_open" data-id="online"><span class="ic">🌐'+((__raidn)?'<i class="ph-badge" style="background:#ef4444">!':(__mpn>1?'<i class="ph-badge">'+__mpn+'</i>':''))+'</span><span>온라인 친구</span></button>';
   h+='<button class="ph-app" data-a="v24_mp_open"><span class="ic">🌍'+(__mpn>1?'<i class="ph-badge">'+__mpn+'</i>':'')+'</span><span>친구 월드</span></button>';
   h+='<button class="ph-app" data-a="ph_open" data-id="company"><span class="ic">📈</span><span>내 회사</span></button>';
@@ -28966,7 +28966,11 @@ function v24MpMe(){
     group:String(S.hq?groupName():(bizList().length?bizList()[0].name:'')).slice(0,20),
     title:v24MpTitle(), nw:Math.round(netWorth()), cash:Math.round(num(S.cash)),
     gv:Math.max(0,gv), gvp:Math.max(0,gp),
-    biz:bizList().length, ts:Date.now(), pol:v24PolD().stage, sec:Math.round(num(S.stats.rep)), risk:Math.round(num(S.dark?S.dark.risk:0)),
+    biz:bizList().length, ts:Date.now(),
+    pp:(Array.isArray(S.props)?S.props.length:0),
+    lp:(function(){ try{ return (v24LandD().plots||[]).length; }catch(e){ return 0; } })(),
+    pv:(function(){ try{ return Math.round(num(propsValue())+num(v24LandValue())+num(v24BldValue())); }catch(e){ return 0; } })(),
+    pol:v24PolD().stage, sec:Math.round(num(S.stats.rep)), risk:Math.round(num(S.dark?S.dark.risk:0)),
     w:Math.round(num(mp2().duelW)), l:Math.round(num(mp2().duelL)),
     ver:APP_VER, hs:Math.round(num(S.house)), cr:Math.round(num(S.car)),
     hname:String((HOUSES[S.house]||{}).name||'').slice(0,16), cname:String((CARS[S.car]||{}).name||'').slice(0,16),
@@ -31341,7 +31345,7 @@ function bind(){
      옛 세이브의 S.house · S.car · S.style 숫자가 1비트도 어긋나지 않는다.
    · 화면에는 가격(자가 매수액) 순으로 정렬해서 보여 준다.
    ========================================================================= */
-var APP_VER='v32';
+var APP_VER='v33';
 
 /* ---------------- 🏠 집 메타(평수·입지·위엄·인맥·체력) ---------------- */
 (function(){
@@ -32917,6 +32921,7 @@ function mp2Lobby(){
     h2+='<div class="chatinput" style="margin-top:6px"><input id="mp2ChatInput" placeholder="메시지 보내기" maxlength="140" autocomplete="off"><button class="btn pri" data-a="mp2_chat_send">전송</button></div>';
   } else if(tab==='ops'){
     h2+=mp2RaidPanel();
+    h2+=mp2WarPanel();
     if(!others.length) h2+='<div class="mp2-sys">친구가 입장하면 공작이 열립니다.</div>';
     others.forEach(function(p){
       h2+='<div class="mp2-op">';
@@ -32935,6 +32940,12 @@ function mp2Lobby(){
       h2+='<button class="mp2-act" data-a="mp2_raid_open" data-id="'+esc(p.uid)+'"><span>💀</span><b>돈 뜯기</b></button>';
       h2+='<button class="mp2-act" data-a="mp2_hire_open" data-id="'+esc(p.uid)+'"><span>👔</span><b>스카우트</b></button>';
       h2+='</div>';
+      h2+='<div class="v24sub" style="margin-top:7px">🎯 전쟁 공작 4종</div>';
+      h2+='<div class="mp2-op-g">';
+      (MP2_WAR||[]).forEach(function(wd){
+        h2+='<button class="mp2-act" data-a="mp2_war" data-id="'+wd.id+':'+esc(p.uid)+'"><span>'+wd.em+'</span><b>'+esc(wd.sh)+'</b></button>';
+      });
+      h2+='</div>';
       if(mp2().offers[p.uid]) h2+='<div class="mp2-offer">🏢 '+esc(p.name)+'님 인수 제안 '+v24Won(mp2().offers[p.uid].price)+' <button class="btn xs pri" data-a="mp2_ma_ok" data-id="'+esc(p.uid)+'">수락</button> <button class="btn xs" data-a="mp2_ma_no" data-id="'+esc(p.uid)+'">거절</button></div>';
       if(mp2().loansIn[p.uid]) h2+='<div class="mp2-offer">🏦 '+esc(p.name)+'님 사채 '+v24Won(mp2().loansIn[p.uid].amt)+' · 상환 '+v24Won(Math.round(mp2().loansIn[p.uid].amt*(1+mp2().loansIn[p.uid].rate)))+' <button class="btn xs pri" data-a="mp2_repay" data-id="'+esc(p.uid)+'">상환</button></div>';
       if(mp2().duelIn[p.uid]) h2+='<div class="mp2-offer">⚔️ '+esc(p.name)+'님 판돈 대결 '+v24Won(mp2().duelIn[p.uid].stake)+' · '+esc(mp2DuelModeName(mp2().duelIn[p.uid].mode))+' <button class="btn xs pri" data-a="mp2_duel_ok" data-id="'+esc(p.uid)+'">수락</button> <button class="btn xs" data-a="mp2_duel_no" data-id="'+esc(p.uid)+'">거절</button></div>';
@@ -32945,7 +32956,7 @@ function mp2Lobby(){
   } else if(tab==='news'){
     if(!d.news.length) h2+='<div class="mp2-sys">아직 속보가 없습니다.</div>';
     d.news.slice(0,20).forEach(function(n){
-      h2+='<div class="mp2-news"><span class="mp2-ntag">'+esc(n.kind==='ally'?'동맹':n.kind==='ma'?'M&A':n.kind==='hostile'?'적대M&A':n.kind==='duel'?'대결':n.kind==='taunt'?'선전포고':n.kind==='audit'?'조사':n.kind==='loan'?'사채':n.kind==='seize'?'압류':n.kind==='favor'?'특혜':n.kind==='invest'?'투자':'속보')+'</span><div><b>'+esc(n.txt)+'</b><span>'+esc(n.name||'')+' · '+esc(dateShort(num(n.t)))+'</span></div></div>';
+      h2+='<div class="mp2-news"><span class="mp2-ntag">'+esc(n.kind==='ally'?'동맹':n.kind==='ma'?'M&A':n.kind==='hostile'?'적대M&A':n.kind==='duel'?'대결':n.kind==='taunt'?'선전포고':n.kind==='audit'?'조사':n.kind==='loan'?'사채':n.kind==='seize'?'압류':n.kind==='smear'?'찌라시':n.kind==='poach'?'인재':n.kind==='block'?'봉쇄':n.kind==='grab'?'알박기':n.kind==='war'?'공작':n.kind==='favor'?'특혜':n.kind==='invest'?'투자':'속보')+'</span><div><b>'+esc(n.txt)+'</b><span>'+esc(n.name||'')+' · '+esc(dateShort(num(n.t)))+'</span></div></div>';
     });
   } else {
     h2+=mp2DuelCard();
@@ -33208,24 +33219,20 @@ function mp2Tick(dom){
       pushLog('💵 멀티 배당 '+v24Won(div)+' 입금','good');
     }
     if(subDiv>0) pushLog('🏢 친구 계열사 상납 배당 '+v24Won(subDiv)+' 입금 · '+mp2SubList().length+'곳','gold');
-    /* 사채 만기 */
+    /* 사채 만기 — 회수·담보 압류는 전부 「빌린 쪽」 화면에서 처리된다.
+       · 현금이 충분하면 상환(collect) → 상대가 repay 로 돌려준다
+       · 부족하면 상대 자산에서 담보가 빠져 seized 로 내게 들어온다
+       · 채권자(나)의 자산은 절대 건드리지 않는다 — 예전에는 채권자가 자기
+         부동산을 압류해 스스로에게 입금하고 loansOut 만 지우는 역방향 버그가 있었다. */
     Object.keys(d.loansOut).forEach(function(k){
       var ln=d.loansOut[k];
       if(S.turn<num(ln.due)) return;
-      var p=mp2Peer(k); var nm=p?p.name:'친구';
-      if(p&&num(p.cash)>=Math.round(num(ln.amt)*(1+num(ln.rate)))){
-        mp2PushAct(k,'collect',0,{});
-        pushLog('🏦 '+nm+'님 사채 만기 — 상대 동기화 시 회수됩니다.','');
-      } else if((S.props||[]).length){
-        var pi=0, best=-1;
-        S.props.forEach(function(pr,i){ if(num(pr.value)>best){ best=num(pr.value); pi=i; } });
-        var pr2=S.props.splice(pi,1)[0];
-        var val=Math.round(num(pr2.value)*0.85);
-        cashMove('담보 압류 · '+nm, val);
-        mp2PushAct(k,'seized',val,{name:propDef(pr2.pid).name});
-        delete d.loansOut[k];
-        pushLog('⚖️ '+nm+'님 사채 미상환 — 담보 '+propDef(pr2.pid).name+' 압류, '+v24Won(val)+' 회수.','bad');
-      }
+      if(S.turn-num(ln.askT)<20) return;            /* 20일에 한 번만 재촉 */
+      ln.askT=S.turn;
+      var p=mp2Peer(k), nm=(p&&p.name)||ln.name||'친구';
+      var need=Math.round(num(ln.amt)*(1+num(ln.rate)));
+      mp2PushAct(k,'collect',need,{need:need, name:v24MpMe().name});
+      pushLog('🏦 '+nm+'님 사채 만기 — 상대 동기화 시 상환/담보 압류로 정산됩니다.','');
     });
     /* 내가 진 사채 만기 */
     Object.keys(d.loansIn).forEach(function(k){
@@ -35630,6 +35637,7 @@ function phOnlineCard(p){
   h+='<button class="btn xs" data-a="mp2_gift_open" data-id="'+esc(p.uid)+'">🏢 건물 선물</button>';
   h+='<button class="btn xs" data-a="mp2_raid_open" data-id="'+esc(p.uid)+'">💀 돈 뜯기</button>';
   if(mp2CanHire()) h+='<button class="btn xs" data-a="mp2_hire_open" data-id="'+esc(p.uid)+'">👔 스카우트</button>';
+  h+='<button class="btn xs" data-a="mp2_war_open" data-id="'+esc(p.uid)+'">🎯 전쟁 공작</button>';
   h+='<button class="btn xs" data-a="mp2_ops" data-id="'+esc(p.uid)+'">⚔️ 공작</button>';
   h+='</div></div>';
   return h;
@@ -35772,6 +35780,9 @@ var MP2_BASE_ACTIN=mp2ActIn;
 mp2ActIn=function(a){
   var k=a&&a.kind;
   if(k==='asset'){ mp2AssetIn(a); return; }
+  if(k==='collect'){ mp2CollectIn(a); return; }
+  if(k==='war'){ mp2WarIn(a); return; }
+  if(k==='warres'){ mp2WarResIn(a); return; }
   if(k==='raid'){ mp2RaidIn(a); return; }
   if(k==='raidres'){ mp2RaidResIn(a); return; }
   if(k==='hire'){ mp2HireIn(a); return; }
@@ -35821,6 +35832,15 @@ v24Act=function(a,id,q){
     case 'mp2_hire_offer': mp2HireOfferOpen(); return true;
     case 'mp2_hire_answer': mp2HireAnswer(id); return true;
     case 'mp2_quit': mp2QuitJob(); return true;
+    case 'mp2_war_open': mp2WarOpen(id); return true;
+    case 'mp2_war': (function(){ var w=String(id||'').split(':'); mp2WarCompose(w[0],w.slice(1).join(':')); })(); return true;
+    case 'mp2_war_lv': mp2WarSet('lv',id); return true;
+    case 'mp2_war_mode': mp2WarSet('mode',id); return true;
+    case 'mp2_war_cat': mp2WarSet('cat',id); return true;
+    case 'mp2_war_go': (function(){ var w=String(id||'').split(':'); mp2WarSend(w[0],w.slice(1).join(':')); })(); return true;
+    case 'mp2_war_defend': mp2WarDefend(id); return true;
+    case 'mp2_war_res': mp2WarResolve(id,q); return true;
+    case 'mp2_war_cancel': mp2WarCancel(id); return true;
   }
   return false;
 };
@@ -36253,8 +36273,623 @@ function mp2JobCard(){
     h+='<div class="v" style="font-size:13px">'+esc(r.name||'친구')+' · '+(r.atk==='hack'?'🏴‍☠️ 해킹':(r.atk==='toll'?'🔫 보호비':'🎰 사기'))+'</div>';
     h+='<button class="btn xs pri full" data-a="mp2_raid_defend" data-id="'+esc(r.rid)+'" style="margin-top:4px">🚨 긴급 대응</button></div>';
   });
+  mp2WarInList().forEach(function(w){
+    h+='<div class="ph-card" style="margin-bottom:5px;border-color:#ef4444"><div class="k">🚨 전쟁 공작 도착</div>';
+    h+='<div class="v" style="font-size:13px">'+esc(w.name||'친구')+' · '+esc(mp2WarShort(w.kind))+'</div>';
+    h+='<button class="btn xs pri full" data-a="mp2_war_defend" data-id="'+esc(w.rid)+'" style="margin-top:4px">🚨 대응 카드 열기</button></div>';
+  });
   return h;
 }
+
+/* =====================================================================
+   V33-WAR — ⚔️ 멀티 월드 전쟁 공작 4종
+   · 📰 흑색선전 찌라시      — 자금을 풀어 상대 평판·기업가치(gv)·보유 주식·매출 타격
+   · 🧲 핵심 인재 빼돌리기 / 파업 선동 — 상대 매출 하락 + 내 회사 인재·보너스 유입
+   · 🚧 거래처·물류 봉쇄      — 상대 원가·수익률 하락 + 흘러나온 고객·매출 흡수
+   · 💣 건물 알박기·강제 경매 — 상대 부동산/건물을 헐값에 강제 매입
+   공격은 상대 화면에 '대응 카드'로 도착하고, 상대가 고른 대응(방어·보복·항복)에
+   따라 피해와 되돌아오는 타격이 갈린다. 모든 결과는 속보 전광판·채팅에 남는다.
+   ===================================================================== */
+var MP2_WAR=[
+  {id:'smear', em:'📰', nm:'흑색선전 찌라시', sh:'찌라시', cd:75},
+  {id:'poach', em:'🧲', nm:'핵심 인재 빼돌리기', sh:'인재·파업', cd:60},
+  {id:'block', em:'🚧', nm:'거래처·물류 봉쇄', sh:'봉쇄', cd:70},
+  {id:'grab',  em:'💣', nm:'건물 알박기·강제 경매', sh:'알박기', cd:90}
+];
+var MP2_WAR_HEAD=[
+  '[단독] ○○, 비자금 조성 의혹… 검찰 내사 착수',
+  '「○○그룹 실적 부풀리기」 내부 문건 폭로',
+  '○○ 대표, 탈세 정황 포착… 국세청 특별세무조사',
+  '협력사 갑질 논란 확산… ○○ 불매 움직임',
+  '○○, 부동산 투기 의혹… 시민단체 고발장 제출',
+  '○○그룹 계열사 부당지원 의혹… 공정위 들여다보나'
+];
+function mp2WarDef(id){ var o=null; (MP2_WAR||[]).forEach(function(x){ if(x.id===String(id)) o=x; }); return o; }
+function mp2WarName(id){ var d=mp2WarDef(id); return d?(d.em+' '+d.nm):'⚔️ 공작'; }
+function mp2WarShort(id){ var d=mp2WarDef(id); return d?(d.em+' '+d.sh):'공작'; }
+function mp2WarInList(){ if(!Array.isArray(S.mpWar)) S.mpWar=[]; return S.mpWar; }
+function mp2WarOutList(){ if(!Array.isArray(S.mpWarOut)) S.mpWarOut=[]; return S.mpWarOut; }
+function mp2WarLeft(uid,kind){ var d=mp2WarDef(kind); return mp2Cool(uid,'w'+String(kind),(d&&d.cd)||60); }
+function mp2WarRid(){ return 'w'+Date.now().toString(36)+Math.floor(Math.random()*999); }
+function mp2WarState(){
+  if(!UI.mp2war||typeof UI.mp2war!=='object') UI.mp2war={};
+  return UI.mp2war;
+}
+/* ---------------- 비용 · 효과 수치 ---------------- */
+function mp2WarCost(kind,lv){
+  var cash=Math.max(0,num(S.cash)), l=clamp(Math.round(num(lv)||2),1,3);
+  if(kind==='smear'){
+    var base=Math.max(300000000,Math.min(cash*0.03,50000000000));
+    return Math.round(base*(l===1?0.5:(l===3?2.1:1)));
+  }
+  if(kind==='poach') return Math.round(Math.max(200000000,Math.min(cash*0.02,30000000000)));
+  if(kind==='block') return Math.round(Math.max(200000000,Math.min(cash*0.02,30000000000)));
+  return 0;
+}
+function mp2WarOffer(p){
+  /* 알박기 대금 = 상대 부동산 평가액의 55% (헐값) · 최소 5억 · 최대 2,000억 */
+  var pv=Math.max(0,num(p&&p.pv));
+  var base=pv>0?Math.round(pv*0.55):500000000;
+  return Math.round(Math.max(500000000,Math.min(base,200000000000)));
+}
+function mp2WarGrabPrice(offer,val){ return Math.min(Math.max(0,Math.round(num(offer))),Math.round(num(val)*0.55)); }
+function mp2WarDefCost(r,cash){
+  var c=Math.max(0,num(cash));
+  if(r.kind==='smear') return Math.round(Math.max(100000000,c*0.02));
+  if(r.kind==='grab') return Math.round(Math.max(200000000,num(r.amt)*0.4));
+  return Math.round(Math.max(150000000,c*0.015));
+}
+function mp2WarHeadline(kind,p,rec){
+  var nm=String((p&&p.name)||'상대');
+  if(kind==='smear'){ var i=Math.floor(Math.random()*MP2_WAR_HEAD.length); return '📰 '+MP2_WAR_HEAD[i].split('○○').join(nm); }
+  if(kind==='poach') return (rec&&String(rec.mode)==='strike')?('🧲 '+nm+' 노조 파업 선동 — 생산 라인 중단'):('🧲 '+nm+' 핵심 인재 스카우트 — 주력 인력 이탈');
+  if(kind==='block') return '🚧 '+nm+' 거래처·물류 라인 봉쇄 — 납품 지연';
+  if(kind==='grab') return '💣 '+nm+' 부동산 알박기 — 강제 경매 압박';
+  return '⚔️ '+nm+' 공작';
+}
+/* ---------------- 내 자산·인재에 실제로 새기는 타격 ---------------- */
+function mp2WarBizCut(pct){
+  var n=0, p=clamp(num(pct),0,0.5);
+  if(!(p>0)) return 0;
+  try{
+    bizEach(function(b){
+      if(!b.last||typeof b.last!=='object') return;
+      if(typeof b.last.revenue!=='undefined') b.last.revenue=Math.max(0,Math.round(num(b.last.revenue)*(1-p)));
+      if(typeof b.last.profit!=='undefined') b.last.profit=Math.round(num(b.last.profit)*(1-p));
+      n++;
+    });
+  }catch(e){}
+  return n;
+}
+function mp2WarStockCrash(pct){
+  var p=clamp(num(pct),0,0.2);
+  if(!(p>0)) return '';
+  var best=null, bv=0;
+  STOCKS.forEach(function(d){
+    var h=S.hold&&S.hold[d.id]; if(!h||!(num(h.qty)>0)) return;
+    var v=num(h.qty)*stockPrice(d.id); if(v>bv){ bv=v; best=d; }
+  });
+  if(!best) return '';
+  var o=S.stocks&&S.stocks[best.id]; if(!o) return '';
+  var old=Math.max(1,Math.round(num(o.price))), np=Math.max(500,Math.round(old*(1-p)));
+  if(np>=old) return '';
+  o.prev=old; o.price=np;
+  if(!Array.isArray(o.hist)) o.hist=[];
+  o.hist.push(np); if(o.hist.length>40) o.hist.shift();
+  try{ mp2EconTouch(); }catch(e){}
+  return best.name;
+}
+function mp2WarTakeStaff(){
+  var b=bizList()[0];
+  if(!b||!Array.isArray(b.staff)||!b.staff.length) return null;
+  var best=null;
+  b.staff.forEach(function(e){
+    if(!best) { best=e; return; }
+    if(num(e.prod)+num(e.qual)>num(best.prod)+num(best.qual)) best=e;
+  });
+  if(!best) return null;
+  var out={nm:String(best.name||'직원').slice(0,8), p:Math.round(num(best.prod)*100)/100, q:Math.round(num(best.qual)*100)/100, y:Math.round(num(best.years))};
+  b.staff=b.staff.filter(function(e){ return e!==best; });
+  try{ storeList(b).forEach(function(st){ if(st.manager===best.id) st.manager=null; }); }catch(e){}
+  try{ syncStaffCounts(b); }catch(e){}
+  return out;
+}
+function mp2WarStaffAdd(st){
+  var b=bizList()[0];
+  if(!b) return '';
+  if(!Array.isArray(b.staff)) b.staff=[];
+  var nm=String((st&&st.nm)||'핵심 인재').slice(0,8);
+  var wage=Math.round(num(BIZ_STAFF&&BIZ_STAFF.full&&BIZ_STAFF.full.wage||1800000)*1.3);
+  var e=normalizeStaff({id:'st'+Date.now().toString(36)+'w'+Math.floor(Math.random()*900), name:nm, role:'full',
+    prod:clamp(num(st&&st.p)||0.14,0,0.6), qual:clamp(num(st&&st.q)||0.12,0,0.6),
+    wage:wage, reqWage:wage, years:Math.max(1,Math.round(num(st&&st.y)||3)), tenure:0,
+    mood:72, loyal:68, trait:'전쟁 공작 스카우트', hired:S.turn, store:null}, b.staff.length);
+  b.staff.push(e);
+  try{ syncStaffCounts(b); }catch(e2){}
+  return nm;
+}
+/* ---------------- 부동산 자산 --------------- */
+function mp2WarAssets(cat){
+  var out=[];
+  if(String(cat)==='plot'){
+    var L=v24LandD();
+    (L.plots||[]).forEach(function(pl,i){
+      var rg=v24LandRegion(pl.rid), bd=pl.bld?v24DevDef(pl.bld.type):null;
+      out.push({i:i, em:(bd?bd.emoji:'🌱'), nm:(bd?bd.name:'나대지')+' · '+(rg?rg.short:pl.rid)+' '+num(pl.pyeong)+'평',
+        val:Math.round(v24PlotValue(pl)), payload:{kind:'plot', plot:JSON.parse(JSON.stringify(pl))}});
+    });
+  } else {
+    (S.props||[]).forEach(function(pr,i){
+      var d=propDef(pr.pid); if(!d) return;
+      out.push({i:i, em:d.emoji, nm:d.name, val:Math.round(num(pr.value)),
+        payload:{kind:'prop', prop:{pid:pr.pid, price:Math.max(0,Math.round(num(pr.price))), value:Math.max(1,Math.round(num(pr.value))), rent:Math.max(0,Math.round(num(pr.rent)))}}});
+    });
+  }
+  return out;
+}
+function mp2WarAssetOut(cat,ix){
+  if(String(cat)==='plot'){
+    var L=v24LandD();
+    var pl=L.plots[ix]; if(!pl) return null;
+    var pay={kind:'plot', plot:JSON.parse(JSON.stringify(pl))};
+    L.plots.splice(ix,1);
+    return pay;
+  }
+  var arr=S.props||[];
+  var pr=arr[ix]; if(!pr) return null;
+  var d=propDef(pr.pid); if(!d) return null;
+  var out={kind:'prop', prop:{pid:pr.pid, price:Math.max(0,Math.round(num(pr.price))), value:Math.max(1,Math.round(num(pr.value))), rent:Math.max(0,Math.round(num(pr.rent)))}};
+  arr.splice(ix,1);
+  return out;
+}
+function mp2WarAssetTake(asset,nm){
+  if(!asset||typeof asset!=='object') return '';
+  if(asset.kind==='prop'&&asset.prop&&asset.prop.pid){
+    var pd=propDef(asset.prop.pid); if(!pd) return '';
+    if(!Array.isArray(S.props)) S.props=[];
+    S.props.push({pid:pd.id, bought:S.turn, price:Math.max(0,Math.round(num(asset.prop.price))), value:Math.max(1,Math.round(num(asset.prop.value))), rent:Math.max(0,Math.round(num(asset.prop.rent)))});
+    return pd.emoji+' '+pd.name;
+  }
+  if(asset.kind==='plot'&&asset.plot&&asset.plot.rid){
+    var pl=JSON.parse(JSON.stringify(asset.plot));
+    pl.id='L'+Math.random().toString(36).slice(2,8);
+    pl.busy=0; pl.name='self';
+    if(!pl.bld) pl.bld=null;
+    var L=v24LandD();
+    L.plots.push(pl);
+    var bd=pl.bld?v24DevDef(pl.bld.type):null, rg=v24LandRegion(pl.rid);
+    return (bd?bd.emoji+' '+bd.name:'🌱 땅')+' · '+(rg?rg.short:pl.rid)+' '+num(pl.pyeong)+'평';
+  }
+  return '';
+}
+/* ---------------- 공격 측 화면 ---------------- */
+function mp2WarOpen(uid){
+  var p=mp2Peer(uid);
+  if(!p){ toast('상대를 찾을 수 없습니다','bad'); return; }
+  var h='<div class="mp2-amt-h">⚔️ '+esc(p.name||'친구')+' · 총자산 '+v24Won(p.nw)+'</div>';
+  h+='<div class="mp2-note">전쟁 공작은 <b>상대 화면에 대응 카드</b>로 도착합니다. 상대가 방어·보복을 고르면 내 쪽도 다칠 수 있습니다.</div>';
+  MP2_WAR.forEach(function(d){
+    var left=mp2WarLeft(uid,d.id);
+    var cost=(d.id==='grab')?mp2WarOffer(p):mp2WarCost(d.id,2);
+    h+='<button class="v24co" data-a="mp2_war" data-id="'+d.id+':'+esc(uid)+'"><span class="v24coe">'+d.em+'</span><span class="v24con"><b>'+esc(d.nm)+'</b><span>'+(d.id==='grab'?'알박기 대금 '+v24Won(cost):'투입 자금 '+v24Won(cost))+' · '+(left>0?left+'일 뒤 가능':'지금 가능')+'</span></span><span class="tag gold">'+(left>0?'대기':'실행')+'</span></button>';
+  });
+  h+='<div class="mut" style="font-size:9px;color:#6b7688;margin-top:6px;line-height:1.45">찌라시 75일 · 인재·파업 60일 · 봉쇄 70일 · 알박기 90일에 한 번. 결과는 속보 전광판과 채팅에 남습니다.</div>';
+  openModal('⚔️ 전쟁 공작',h,mbtn('닫기','close',''));
+}
+function mp2WarCompose(kind,uid){
+  var p=mp2Peer(uid);
+  if(!p){ toast('상대를 찾을 수 없습니다','bad'); return; }
+  var def=mp2WarDef(kind);
+  if(!def){ toast('공작을 찾을 수 없습니다','bad'); return; }
+  var st=mp2WarState();
+  st.kind=String(kind); st.uid=String(uid);
+  if(st.lv!==1&&st.lv!==2&&st.lv!==3) st.lv=2;
+  if(kind==='poach'&&st.mode!=='scout'&&st.mode!=='strike') st.mode='scout';
+  if(kind==='block'&&st.mode!=='trade'&&st.mode!=='logistics') st.mode='trade';
+  if(kind==='grab'&&st.cat!=='prop'&&st.cat!=='plot') st.cat='prop';
+  var lv=clamp(Math.round(num(st.lv)),1,3), cash=Math.max(0,num(S.cash));
+  var cost=(kind==='grab')?mp2WarOffer(p):mp2WarCost(kind,lv);
+  var left=mp2WarLeft(uid,kind);
+  var h='<div class="mp2-amt-h">'+def.em+' '+esc(def.nm)+' · '+esc(p.name||'친구')+'</div>';
+  if(kind==='smear'){
+    h+='<div class="mp2-note">기자·유튜버·찌라시 유포망에 자금을 풉니다. 상대 <b>평판·기업가치(gv)·보유 주식·매출</b>이 함께 흔들리고, 속보 전광판에 기사가 뜹니다.</div>';
+    h+='<div class="v24sub">규모</div><div class="v21chips">';
+    [[1,'소규모'],[2,'중규모'],[3,'대형']].forEach(function(x){
+      h+='<button class="v21chip'+(lv===x[0]?' on':'')+'" data-a="mp2_war_lv" data-id="'+x[0]+'">'+x[1]+' · '+v24Won(mp2WarCost(kind,x[0]))+'</button>';
+    });
+    h+='</div>';
+    h+='<div class="mp2-note">예상 타격 — 평판 <b>-'+(3*lv+2)+'</b> · 매출 <b>-'+Math.round(4*lv)+'%</b>(40일) · 기업가치 <b>-'+Math.round(5*lv)+'%</b> · 주가 <b>-'+Math.round(1.5*lv*10)/10+'%</b></div>';
+  } else if(kind==='poach'){
+    h+='<div class="mp2-note">상대 회사의 핵심 인력을 빼오거나, 노조를 부추겨 파업을 세웁니다. 상대 매출이 떨어지고 내 회사에는 인재·보너스가 붙습니다.</div>';
+    h+='<div class="v24sub">방식</div><div class="v21chips">';
+    h+='<button class="v21chip'+(st.mode==='scout'?' on':'')+'" data-a="mp2_war_mode" data-id="scout">🧲 인재 스카우트</button>';
+    h+='<button class="v21chip'+(st.mode==='strike'?' on':'')+'" data-a="mp2_war_mode" data-id="strike">✊ 파업 선동</button>';
+    h+='</div>';
+    h+='<div class="mp2-note">'+(st.mode==='strike'
+      ?'파업 선동 — 상대 매출 <b>-14%</b>(30일) · 평판 <b>-2</b> · 내 매출 <b>+5%</b>(30일)'
+      :'인재 스카우트 — 상대 핵심 직원 1명 이탈 · 매출 <b>-8%</b>(30일) · 내 회사에 그 인재 입사 + 매출 <b>+6%</b>(30일)')+'</div>';
+  } else if(kind==='block'){
+    h+='<div class="mp2-note">상대 거래처·물류 라인을 막아 원가를 올립니다. 흘러나온 고객·물량이 내 쪽으로 붙습니다.</div>';
+    h+='<div class="v24sub">봉쇄 대상</div><div class="v21chips">';
+    h+='<button class="v21chip'+(st.mode==='trade'?' on':'')+'" data-a="mp2_war_mode" data-id="trade">🤝 거래처</button>';
+    h+='<button class="v21chip'+(st.mode==='logistics'?' on':'')+'" data-a="mp2_war_mode" data-id="logistics">🚚 물류</button>';
+    h+='</div>';
+    h+='<div class="mp2-note">상대 매출 <b>-9%</b>(35일) · 수익률 <b>-8%</b> · 즉시 물류 위약금 · 내 매출 <b>+6%</b>(35일)</div>';
+  } else {
+    var have=String(st.cat)==='plot'?Math.round(num(p.lp)):Math.round(num(p.pp));
+    h+='<div class="mp2-note">상대 보유 자산에 알박기를 걸어 <b>헐값 강제 매입</b>을 압박합니다. 상대가 방어 비용을 내면 헛돈이 되고, 매각을 택하면 그 자산이 내 명의로 넘어옵니다.</div>';
+    h+='<div class="v24sub">노릴 자산</div><div class="v21chips">';
+    h+='<button class="v21chip'+(st.cat==='prop'?' on':'')+'" data-a="mp2_war_cat" data-id="prop">🏢 투자용 부동산 '+Math.round(num(p.pp))+'건</button>';
+    h+='<button class="v21chip'+(st.cat==='plot'?' on':'')+'" data-a="mp2_war_cat" data-id="plot">🏗️ 땅·건물 '+Math.round(num(p.lp))+'건</button>';
+    h+='</div>';
+    h+='<div class="mp2-note">알박기 대금 <b>'+v24Won(cost)+'</b>을 미리 예치합니다(상대 부동산 평가액의 55% 기준). 상대가 방어하면 <b>전액 환불</b>, 매각하면 고른 자산을 <b>시세의 55%</b>라는 헐값에 넘겨받고 남은 대금은 돌려받습니다.'+(have>0?'':' <span style="color:#ef4444">상대에게 이 종류의 자산이 없습니다.</span>')+'</div>';
+  }
+  h+='<div class="kv" style="margin-top:6px"><span class="k">내 현금</span><span class="v mono">'+v24Won(cash)+'</span></div>';
+  h+='<div class="kv"><span class="k">필요 자금</span><span class="v mono">'+v24Won(cost)+'</span></div>';
+  var short=cash<cost;
+  if(left>0) h+='<div class="mp2-err">쿨다운 — '+left+'일 뒤 다시 가능합니다</div>';
+  else if(short) h+='<div class="mp2-err">현금 부족 · '+v24Won(cost-cash)+' 더 필요합니다</div>';
+  h+='<button class="btn pri full" data-a="mp2_war_go" data-id="'+esc(kind)+':'+esc(uid)+'" style="margin-top:8px'+((short||left>0)?';opacity:.45':'')+'"'+((short||left>0)?' disabled':'')+'>'+def.em+' '+esc(def.nm)+' 실행 · '+v24Won(cost)+'</button>';
+  openModal(def.em+' '+def.nm,h,mbtn('취소','close',''));
+}
+function mp2WarSend(kind,uid){
+  var p=mp2Peer(uid);
+  if(!p){ toast('상대를 찾을 수 없습니다','bad'); return; }
+  var def=mp2WarDef(kind);
+  if(!def) return;
+  var st=mp2WarState();
+  var lv=clamp(Math.round(num(st.lv)||2),1,3);
+  var mode=String(st.mode||'');
+  var cat=(String(st.cat)==='plot')?'plot':'prop';
+  var left=mp2WarLeft(uid,kind);
+  if(left>0){ toast(def.nm+'은(는) '+left+'일 뒤 가능합니다','bad'); return; }
+  var cost=(kind==='grab')?mp2WarOffer(p):mp2WarCost(kind,lv);
+  if(num(S.cash)<cost){ toast('현금 부족 · '+v24Won(cost)+' 필요','bad'); return; }
+  if(kind==='grab'){
+    var have=(cat==='plot')?Math.round(num(p.lp)):Math.round(num(p.pp));
+    if(have<=0){ toast('상대에게 그 종류의 자산이 없습니다','bad'); return; }
+  }
+  var me=v24MpMe();
+  var pn=String(p.name||'친구');
+  cashMove(def.em+' '+def.nm+' 자금 · '+pn,-cost);
+  mp2CoolSet(uid,'w'+kind);
+  var rid=mp2WarRid();
+  mp2WarOutList().push({rid:rid, to:String(uid), name:pn, kind:String(kind), lv:lv, mode:mode, cat:cat, amt:cost, t:S.turn});
+  if(mp2WarOutList().length>10) S.mpWarOut=mp2WarOutList().slice(-10);
+  mp2PushAct(uid,'war',cost,{rid:rid, kind:String(kind), lv:lv, mode:mode, cat:cat, amt:cost, name:me.name, title:me.title, group:me.group||''});
+  mp2News(mp2WarHeadline(kind,{name:pn},{mode:mode})+' · '+me.name+' → '+pn,kind);
+  mp2ChatAdd(def.em+' '+pn+'님에게 '+def.nm+'을(를) 걸었습니다. 대응해 보세요 😈');
+  pushLog(def.em+' '+def.nm+' — '+pn+'님에게 '+v24Won(cost)+' 투입, 상대 대응 대기','bad');
+  toast(def.em+' 공작 발송 · 상대 대응 대기','');
+  save(true); render(); closeModal();
+  mp2SyncNow();
+}
+function mp2WarCancel(rid){
+  var rec=null, list=mp2WarOutList();
+  list.forEach(function(x){ if(x.rid===rid) rec=x; });
+  if(!rec) return;
+  S.mpWarOut=list.filter(function(x){ return x.rid!==rid; });
+  if(rec.kind==='grab'&&num(rec.amt)>0){
+    cashMove('알박기 대금 회수 · '+String(rec.name||'친구'), Math.round(num(rec.amt)));
+    pushLog('💣 '+String(rec.name||'친구')+'님 알박기를 취소하고 대금 '+v24Won(rec.amt)+'을 돌려받았다.','');
+  } else {
+    pushLog('⚔️ '+String(rec.name||'친구')+'님에게 건 '+mp2WarName(rec.kind)+'을 취소했다.','');
+  }
+  save(true); render();
+}
+/* ---------------- 방어 측 화면 ---------------- */
+function mp2WarIn(a){
+  var dd=(a&&a.data&&typeof a.data==='object')?a.data:{};
+  var rid=String(dd.rid||'');
+  if(!rid) return;
+  var list=mp2WarInList();
+  if(list.some(function(x){ return x.rid===rid; })) return;
+  var kind=String(dd.kind||'smear');
+  var rec={rid:rid, from:String(a.from||''), name:String(dd.name||a.fromName||'친구'), title:String(dd.title||''),
+    kind:kind, lv:clamp(Math.round(num(dd.lv)||2),1,3), mode:String(dd.mode||''), cat:(String(dd.cat)==='plot'?'plot':'prop'),
+    amt:Math.max(0,Math.round(num(dd.amt))), t:Date.now()};
+  list.push(rec);
+  if(list.length>10) S.mpWar=list.slice(-10);
+  mp2News(mp2WarHeadline(kind,{name:v24MpMe().name},rec)+' — '+rec.name+' 측 발',kind);
+  pushLog('🚨 '+rec.name+'님의 '+mp2WarName(kind)+' 도착 — 대응이 필요하다.','bad');
+  save(true); render();
+  if(HAS_DOM&&!modalOpen) mp2WarDefend(rid);
+  else if(HAS_DOM) toast('🚨 '+rec.name+'님 '+mp2WarShort(kind)+' 도착','bad');
+}
+function mp2WarDefend(rid){
+  var list=mp2WarInList(), r=null;
+  list.forEach(function(x){ if(x.rid===rid) r=x; });
+  if(!r){ toast('대응할 공작이 없습니다','bad'); return; }
+  var p=mp2Peer(r.from)||{}, pn=String(r.name||p.name||'친구');
+  var cash=Math.max(0,num(S.cash)), lv=r.lv, kind=r.kind;
+  var dcost=mp2WarDefCost(r,cash);
+  var noCash=cash<dcost;
+  var h='<div class="mp2-cheque-top" style="color:#ef4444">🚨 전쟁 공작 도착 — '+esc(mp2WarShort(kind))+'</div>';
+  h+='<div class="v24band">'+esc(pn)+' · '+esc(mp2WarName(kind))+'</div>';
+  h+='<div class="kv"><span class="k">내 현금</span><span class="v mono">'+v24Won(cash)+'</span></div>';
+  if(kind==='smear'){
+    h+='<div class="mp2-note">'+esc(pn)+' 측이 찌라시를 뿌렸다. <b>평판 -'+(3*lv+2)+' · 매출 -'+Math.round(4*lv)+'%(40일) · 기업가치 -'+Math.round(5*lv)+'% · 주가 -'+Math.round(1.5*lv*10)/10+'%</b>가 예상된다.</div>';
+    h+='<button class="btn pri full" data-a="mp2_war_res" data-id="'+esc(rid)+'" data-q="defend" style="margin-top:5px'+(noCash?';opacity:.45':'')+'"'+(noCash?' disabled':'')+'>📢 해명 기자회견 · '+v24Won(dcost)+' (피해 45%)</button>';
+    h+='<button class="btn full" data-a="mp2_war_res" data-id="'+esc(rid)+'" data-q="counter" style="margin-top:4px'+(noCash?';opacity:.45':'')+'"'+(noCash?' disabled':'')+'>📰 맞찌라시로 되받아치기 · '+v24Won(dcost)+'</button>';
+    h+='<button class="btn full" data-a="mp2_war_res" data-id="'+esc(rid)+'" data-q="surrender" style="margin-top:4px">🙈 그냥 버틴다 (피해 전부)</button>';
+  } else if(kind==='poach'){
+    h+='<div class="mp2-note">'+(r.mode==='strike'
+      ?'노조 파업이 선동됐다. <b>매출 -14%(30일) · 평판 -2</b>가 예상된다. 처우 개선으로 진정시키거나, 상대 인력을 역으로 빼올 수 있다.'
+      :'상대가 내 핵심 인력을 스카우트하려 한다. <b>핵심 직원 1명 이탈 · 매출 -8%(30일)</b>가 예상된다.')+'</div>';
+    h+='<button class="btn pri full" data-a="mp2_war_res" data-id="'+esc(rid)+'" data-q="defend" style="margin-top:5px'+(noCash?';opacity:.45':'')+'"'+(noCash?' disabled':'')+'>💰 급여 인상·처우 개선 · '+v24Won(dcost)+' (피해 45%'+(r.mode==='strike'?'':', 인재 유지')+')</button>';
+    h+='<button class="btn full" data-a="mp2_war_res" data-id="'+esc(rid)+'" data-q="counter" style="margin-top:4px'+(noCash?';opacity:.45':'')+'"'+(noCash?' disabled':'')+'>🧲 역스카우트 · '+v24Won(dcost)+' (상대 인재 빼오기)</button>';
+    h+='<button class="btn full" data-a="mp2_war_res" data-id="'+esc(rid)+'" data-q="surrender" style="margin-top:4px">😤 버틴다 (인력·매출 손실)</button>';
+  } else if(kind==='block'){
+    h+='<div class="mp2-note">'+(r.mode==='logistics'?'물류 라인이 막혔다.':'거래처가 막혔다.')+' <b>매출 -9%(35일) · 수익률 -8% · 물류 위약금</b>이 예상된다.</div>';
+    h+='<button class="btn pri full" data-a="mp2_war_res" data-id="'+esc(rid)+'" data-q="defend" style="margin-top:5px'+(noCash?';opacity:.45':'')+'"'+(noCash?' disabled':'')+'>🚚 우회 물류망 구축 · '+v24Won(dcost)+' (피해 45%)</button>';
+    h+='<button class="btn full" data-a="mp2_war_res" data-id="'+esc(rid)+'" data-q="counter" style="margin-top:4px'+(noCash?';opacity:.45':'')+'"'+(noCash?' disabled':'')+'>🚧 맞봉쇄로 되받아치기 · '+v24Won(dcost)+'</button>';
+    h+='<button class="btn full" data-a="mp2_war_res" data-id="'+esc(rid)+'" data-q="surrender" style="margin-top:4px">😑 버틴다 (매출·수익률 타격)</button>';
+  } else {
+    h+='<div class="mp2-note">'+esc(pn)+' 측이 내 '+(r.cat==='plot'?'땅·건물':'투자용 부동산')+'에 알박기를 걸었다. <b>헐값 강제 매수 대금 '+v24Won(r.amt)+'</b> — 방어 비용을 내고 지키거나, 한 건을 시세의 55%에 넘길 수 있다.</div>';
+    h+='<button class="btn pri full" data-a="mp2_war_res" data-id="'+esc(rid)+'" data-q="defend" style="margin-top:5px'+(noCash?';opacity:.45':'')+'"'+(noCash?' disabled':'')+'>🛡️ 방어 · '+v24Won(dcost)+' (자산 지킴)</button>';
+    var assets=mp2WarAssets(r.cat);
+    if(assets.length){
+      h+='<div class="v24sub">헐값에 넘길 자산 선택</div>';
+      assets.forEach(function(x){
+        var price=mp2WarGrabPrice(r.amt,x.val);
+        h+='<button class="v24co" data-a="mp2_war_res" data-id="'+esc(rid)+'" data-q="sell:'+x.i+'"><span class="v24coe">'+x.em+'</span><span class="v24con"><b>'+esc(x.nm)+'</b><span>시세 '+v24Won(x.val)+' → 받는 대금 '+v24Won(price)+' (시세의 '+Math.round(price/Math.max(1,x.val)*100)+'%)</span></span><span class="tag">넘김</span></button>';
+      });
+    } else {
+      h+='<div class="mp2-sys">넘길 '+(r.cat==='plot'?'땅·건물':'투자용 부동산')+'이 없습니다 — 알박기는 자동 무효(대금 환불)됩니다.</div>';
+      h+='<button class="btn full" data-a="mp2_war_res" data-id="'+esc(rid)+'" data-q="void" style="margin-top:4px">🙅 무효 처리</button>';
+    }
+  }
+  h+='<div class="mut" style="font-size:9.5px;line-height:1.5;margin-top:6px">대응하지 않으면 피해가 그대로 남습니다. 결과는 양쪽 속보·채팅에 기록됩니다.</div>';
+  openModal('🚨 전쟁 공작 대응',h,mbtn('나중에','close',''));
+}
+function mp2WarResolve(rid,choice){
+  var list=mp2WarInList(), r=null;
+  list.forEach(function(x){ if(x.rid===rid) r=x; });
+  if(!r){ toast('대응할 공작이 없습니다','bad'); return; }
+  var p=mp2Peer(r.from)||{};
+  var pn=String(r.name||p.name||'친구');
+  var kind=r.kind, lv=r.lv, mode=r.mode;
+  var cash=Math.max(0,num(S.cash));
+  var ch=String(choice||'surrender');
+  var res='surrender', f=1;
+  if(ch==='defend'){ res='defend'; f=0.45; }
+  else if(ch==='counter'){ res='counter'; f=0.6; }
+  else if(ch==='void'){ res='void'; f=0; }
+  else if(ch.indexOf('sell:')===0){ res='sell'; f=1; }
+  var dcost=mp2WarDefCost(r,cash);
+  if((res==='defend'||res==='counter')){
+    if(cash<dcost){ toast('대응 비용이 부족합니다 · '+v24Won(dcost),'bad'); return; }
+    cashMove('전쟁 공작 대응 · '+pn,-dcost);
+  }
+  var me=v24MpMe();
+  var refund=0, asset=null, staff=null, msg='', news='';
+  if(kind==='smear'){
+    var repHit=Math.round((3*lv+2)*f);
+    if(repHit>0) S.stats.rep=clamp(num(S.stats.rep)-repHit,0,100);
+    if(f>0) addBuff('📰 흑색선전 루머',-0.04*lv*f,40,0,'mpwar_smear');
+    var cut=mp2WarBizCut(0.05*lv*f);
+    var sname=mp2WarStockCrash(0.015*lv*f);
+    msg=(res==='defend'?'해명 기자회견으로 찌라시를 눌렀다':(res==='counter'?'맞찌라시로 되받아쳤다':'찌라시를 그냥 맞았다'))
+      +' · 평판 -'+repHit+(cut?' · 기업가치 -'+Math.round(5*lv*f)+'%':'')+(sname?' · '+sname+' 주가 급락':'');
+    news='📰 '+me.name+' 찌라시 대응 — '+msg;
+    if(res!=='surrender') mp2ChatAdd('📰 우리도 할 말은 한다 — '+msg);
+  } else if(kind==='poach'){
+    var revHit=(mode==='strike')?0.14:0.08;
+    if(f>0) addBuff((mode==='strike')?'🧲 노조 파업 · 생산 중단':'🧲 인재 유출 · 조직 와해',-revHit*f,30,0,'mpwar_poach');
+    if(mode==='strike'&&f>0) S.stats.rep=clamp(num(S.stats.rep)-Math.round(2*f),0,100);
+    if(mode!=='strike'&&res==='surrender') staff=mp2WarTakeStaff();
+    msg=(res==='defend'?'처우 개선으로 진정시켰다':(res==='counter'?'역으로 인재를 빼왔다':'손 놓고 당했다'))
+      +' · 매출 -'+Math.round(revHit*f*100)+'%(30일)'+(staff?(' · '+staff.nm+' 이탈'):'');
+    if(res==='counter'){
+      var got=mp2WarStaffAdd({nm:mp2WarPickName(), p:0.15, q:0.13, y:5});
+      if(got) msg+=' · '+got+' 영입';
+    }
+    news='🧲 '+me.name+' 인재·파업 대응 — '+msg;
+  } else if(kind==='block'){
+    if(f>0) addBuff('🚧 거래처·물류 봉쇄',-0.09*f,35,0,'mpwar_block');
+    var fee=Math.round(Math.min(Math.max(100000000,cash*0.01),5000000000)*f);
+    if(fee>0) cashMove('물류 위약금 · '+pn,-fee);
+    msg=(res==='defend'?'우회 물류망으로 숨통을 텄다':(res==='counter'?'맞봉쇄로 되받아쳤다':'봉쇄를 그냥 맞았다'))
+      +' · 매출 -'+Math.round(9*f)+'%(35일)'+(fee?(' · 위약금 '+v24Won(fee)):'');
+    news='🚧 '+me.name+' 봉쇄 대응 — '+msg;
+  } else {
+    /* 💣 알박기·강제 경매 */
+    if(res==='defend'){
+      refund=Math.round(num(r.amt));
+      msg='방어 비용을 내고 자산을 지켰다 (알박기 대금 환불)';
+      news='💣 '+me.name+' 알박기 방어 성공 — 자산 사수';
+    } else if(res==='sell'){
+      var ix=parseInt(String(ch).split(':')[1],10);
+      var alist=mp2WarAssets(r.cat), chosen=alist[ix];
+      if(!chosen){ toast('자산을 찾을 수 없습니다','bad'); return; }
+      var price=mp2WarGrabPrice(r.amt,chosen.val);
+      var pay=mp2WarAssetOut(r.cat,ix);
+      if(!pay){ toast('자산을 찾을 수 없습니다','bad'); return; }
+      asset=pay;
+      refund=Math.max(0,Math.round(num(r.amt))-price);
+      if(price>0) cashMove('헐값 매각 대금 · '+pn, price);
+      msg='알박기에 밀려 '+chosen.nm+'을(를) '+v24Won(price)+'에 넘겼다 (시세 '+v24Won(chosen.val)+')';
+      news='💣 '+me.name+' 헐값 매각 — '+chosen.nm+' '+v24Won(price);
+      pushLog('💣 '+pn+'님의 알박기에 밀려 '+chosen.nm+'을(를) '+v24Won(price)+'에 넘겼다.','bad');
+    } else {
+      refund=Math.round(num(r.amt));
+      msg='넘길 자산이 없어 알박기가 무효 처리됐다 (대금 환불)';
+      news='💣 '+me.name+' 알박기 무효 — 대상 자산 없음';
+    }
+  }
+  S.mpWar=mp2WarInList().filter(function(x){ return x.rid!==rid; });
+  mp2PushAct(String(r.from),'warres',refund,{rid:rid, kind:kind, res:res, refund:refund, amt:Math.round(num(r.amt)), asset:asset, staff:staff, msg:String(msg).slice(0,70), name:me.name});
+  mp2News(news,kind);
+  pushLog('⚔️ '+pn+'님 '+mp2WarShort(kind)+' 대응 — '+msg,'bad');
+  if(HAS_DOM) toast('⚔️ '+mp2WarShort(kind)+' 대응 · '+msg,'');
+  save(true); render(); closeModal();
+  mp2SyncNow();
+}
+function mp2WarPickName(){
+  try{
+    var b=bizList()[0];
+    if(typeof newStaffName==='function') return String(newStaffName(b&&b.staff)||'핵심 인재').slice(0,8);
+  }catch(e){}
+  return '핵심 인재';
+}
+/* ---------------- 공격 결과 수신 ---------------- */
+function mp2WarResIn(a){
+  var dd=(a&&a.data&&typeof a.data==='object')?a.data:{};
+  var rid=String(dd.rid||'');
+  var rec=null, list=mp2WarOutList();
+  list.forEach(function(x){ if(x.rid===rid) rec=x; });
+  if(!rec) return;
+  S.mpWarOut=mp2WarOutList().filter(function(x){ return x.rid!==rid; });
+  var pn=String(a.fromName||rec.name||'친구');
+  var kind=String(dd.kind||rec.kind);
+  var res=String(dd.res||'surrender');
+  var refund=Math.max(0,Math.round(num(dd.refund)));
+  var msg=String(dd.msg||'').slice(0,70);
+  if(refund>0) cashMove('알박기 대금 환불 · '+pn, refund);
+  var gotAsset='';
+  if(dd.asset&&typeof dd.asset==='object') gotAsset=mp2WarAssetTake(dd.asset,pn);
+  if(dd.staff&&typeof dd.staff==='object'&&res==='surrender'&&String(rec.mode)!=='strike'){
+    var nm=mp2WarStaffAdd(dd.staff); if(nm) gotAsset=(gotAsset?gotAsset+' · ':'')+'👤 '+nm+' 입사';
+  }
+  var f=(res==='surrender')?1:(res==='counter'?0.5:0.35);
+  var gain='';
+  if(kind==='smear'){
+    if(f>0) addBuff('📰 여론전 우위',0.02*f,25,0,'mpwar_smear');
+    gain='여론전 우위 · 매출 +'+Math.round(2*f)+'%(25일)';
+  } else if(kind==='poach'){
+    var rev=(String(rec.mode)==='strike')?0.05:0.06;
+    if(f>0) addBuff('🧲 빼온 인재 · '+pn,rev*f,30,0,'mpwar_poach');
+    gain='내 회사 매출 +'+Math.round(rev*f*100)+'%(30일)';
+  } else if(kind==='block'){
+    if(f>0) addBuff('🚧 흡수한 고객·물류망',0.06*f,35,0,'mpwar_block');
+    gain='고객·물류 흡수 · 매출 +'+Math.round(6*f)+'%(35일)';
+  } else if(kind==='grab'){
+    gain=gotAsset?('자산 취득 · '+gotAsset+(refund>0?(' · 잔액 '+v24Won(refund)+' 환불'):'')):(refund>0?('대금 환불 · '+v24Won(refund)):'자산 취득 실패');
+  }
+  /* 상대 보복 — 맞찌라시·역스카우트·맞봉쇄 */
+  var back='';
+  if(res==='counter'){
+    if(kind==='smear'){
+      S.stats.rep=clamp(num(S.stats.rep)-5,0,100);
+      addBuff('📰 맞찌라시 · '+pn,-0.05,30,0,'mpwar_back');
+      mp2WarBizCut(0.03);
+      back=' · 맞찌라시로 평판 -5, 매출 -5%(30일)';
+    } else if(kind==='poach'){
+      S.stats.rep=clamp(num(S.stats.rep)-2,0,100);
+      addBuff('🧲 역스카우트 · '+pn,-0.07,30,0,'mpwar_back');
+      back=' · 역스카우트로 평판 -2, 매출 -7%(30일)';
+    } else if(kind==='block'){
+      addBuff('🚧 맞봉쇄 · '+pn,-0.09,35,0,'mpwar_back');
+      back=' · 맞봉쇄로 매출 -9%(35일)';
+    }
+  }
+  var label=mp2WarShort(kind);
+  var line=label+' 결과 — '+(res==='defend'?'상대 방어':(res==='counter'?'상대 보복':(res==='sell'?'상대 매각':(res==='void'?'무효':'상대 항복'))))
+    +' · '+gain+back;
+  mp2News('⚔️ '+pn+' '+line,kind);
+  mp2ChatAdd('⚔️ '+line);
+  pushLog((res==='surrender'?'🏆 ':'🚩 ')+pn+'님 '+line,(res==='surrender')?'gold':'bad');
+  if(HAS_DOM) toast('⚔️ '+pn+' '+line,(res==='surrender')?'good':'bad');
+  save(true); render();
+}
+/* ---------------- ⚔️ 공작 탭 · 폰 카드 ---------------- */
+function mp2WarPanel(){
+  var inl=mp2WarInList(), outl=mp2WarOutList();
+  var h='';
+  if(inl.length){
+    h+='<div class="mp2-err" style="border-left-color:#ef4444">🚨 전쟁 공작 '+inl.length+'건 도착 — 대응하지 않으면 그대로 맞습니다</div>';
+    inl.slice(0,4).forEach(function(r){
+      h+='<div class="v24rule"><div class="rl"><span>'+esc(mp2WarShort(r.kind))+' · '+esc(r.name||'친구')+'</span><b class="rv">'+(r.kind==='grab'?v24Won(r.amt):'대응')+'</b></div>';
+      h+='<div class="rn">'+esc(r.kind==='smear'?'찌라시 유포':(r.kind==='poach'?(r.mode==='strike'?'노조 파업 선동':'핵심 인재 스카우트'):(r.kind==='block'?'거래처·물류 봉쇄':'알박기·강제 경매')))+'</div>';
+      h+='<button class="btn xs pri full" data-a="mp2_war_defend" data-id="'+esc(r.rid)+'" style="margin-top:4px">🚨 대응 카드 열기</button></div>';
+    });
+  }
+  if(outl.length){
+    h+='<div class="v24sub">⚔️ 내가 건 전쟁 공작 · 상대 응답 대기</div>';
+    outl.slice(0,4).forEach(function(r){
+      h+='<div class="v24rule"><div class="rl"><span>'+esc(mp2WarShort(r.kind))+' · '+esc(r.name||'친구')+'</span><b class="rv">⏳ 대기</b></div>';
+      h+='<div class="rn">'+(r.kind==='grab'?('대금 '+v24Won(r.amt)+' 보관 중'):('자금 '+v24Won(r.amt)+' 투입'))+'</div>';
+      h+='<button class="btn xs full" data-a="mp2_war_cancel" data-id="'+esc(r.rid)+'" style="margin-top:3px">취소</button></div>';
+    });
+  }
+  return h;
+}
+
+function mp2WarSet(k,v){
+  var st=mp2WarState();
+  if(k==='lv') st.lv=clamp(Math.round(num(v)||2),1,3);
+  else st[k]=String(v);
+  if(st.kind&&st.uid) mp2WarCompose(st.kind,st.uid);
+}
+/* ---------------- 사채 만기 정산 (빌린 쪽 = loansIn) ----------------
+   강제 사채는 상대 수락 없이 그대로 유지한다. 만기 때 현금이 모자라면
+   내 자산에서 담보가 빠져 채권자(seized)에게 들어간다 — 채권자 화면의
+   loansOut 이 그때 정리된다. */
+function mp2CollectIn(a){
+  var d=mp2();
+  var uid=String((a&&a.from)||'');
+  var ln=d.loansIn[uid];
+  if(!ln) return;
+  var nm=String((a&&a.fromName)||ln.name||'친구');
+  var need=Math.round(num((a&&a.data&&a.data.need)||(num(ln.amt)*(1+num(ln.rate)))));
+  var cash=Math.max(0,num(S.cash));
+  if(cash>=need){
+    cashMove('사채 만기 상환 · '+nm,-need);
+    delete d.loansIn[uid];
+    mp2PushAct(uid,'repay',need,{});
+    pushLog('🏦 '+nm+'님 사채 '+v24Won(need)+' 만기 상환','');
+    mp2News('🏦 '+nm+'님 사채 상환 완료 · '+v24Won(need),'loan');
+    if(HAS_DOM) toast('🏦 사채 '+v24Won(need)+' 상환','');
+  } else {
+    var took=mp2SeizeMine(need);
+    if(took){
+      delete d.loansIn[uid];
+      mp2PushAct(uid,'seized',took.val,{name:took.name});
+      pushLog('⚖️ 사채 미상환 — 담보 '+took.name+' 압류('+v24Won(took.value)+' → 회수 '+v24Won(took.val)+')','bad');
+      mp2News('⚖️ '+v24MpMe().name+' 담보 '+took.name+' 압류 — '+v24Won(took.val),'seize');
+      if(HAS_DOM) toast('⚖️ 담보 압류 · '+took.name,'bad');
+    } else {
+      var pay=Math.min(cash,need);
+      if(pay>0) cashMove('사채 일부 상환 · '+nm,-pay);
+      delete d.loansIn[uid];
+      mp2PushAct(uid,'repay',pay,{});
+      pushLog('⚖️ 사채 미상환 · 압류할 담보도 없어 '+v24Won(pay)+'만 갚았다.','bad');
+      if(HAS_DOM) toast('⚖️ 사채 정산 — '+v24Won(pay),'bad');
+    }
+  }
+  save(true); render();
+}
+/* 내 자산 중 담보로 넘어갈 1건 — 빚을 겨우 덮는 가장 작은 것부터 */
+function mp2SeizeMine(need){
+  var list=[];
+  (S.props||[]).forEach(function(pr,i){
+    var d=propDef(pr.pid)||{};
+    list.push({t:'prop', i:i, value:Math.round(num(pr.value)), name:(d.emoji||'🏠')+' '+(d.name||'부동산')});
+  });
+  try{
+    var L=v24LandD();
+    (L.plots||[]).forEach(function(pl,i){
+      var bd=pl.bld?v24DevDef(pl.bld.type):null, rg=v24LandRegion(pl.rid);
+      list.push({t:'plot', i:i, value:Math.round(v24PlotValue(pl)), name:(bd?bd.emoji+' '+bd.name:'🌱 땅')+' · '+(rg?rg.short:pl.rid)+' '+num(pl.pyeong)+'평'});
+    });
+  }catch(e){}
+  if(!list.length) return null;
+  var pickd=null;
+  list.forEach(function(x){ if(x.value*0.85>=need && (!pickd||x.value<pickd.value)) pickd=x; });
+  if(!pickd) list.forEach(function(x){ if(!pickd||x.value>pickd.value) pickd=x; });
+  if(!pickd) return null;
+  if(pickd.t==='prop'){ var arr=S.props||[]; arr.splice(pickd.i,1); }
+  else { var L2=v24LandD(); L2.plots.splice(pickd.i,1); }
+  return {name:pickd.name, value:pickd.value, val:Math.round(pickd.value*0.85)};
+}
+/* v33 첫 진입 안내 */
+try{
+  if(typeof S!=='undefined'&&S&&!S.seenV33){
+    S.seenV33=1;
+    pushLog('⚔️ v33 업데이트 — 멀티 월드에 「전쟁 공작 4종」이 열렸습니다. 📰 흑색선전 찌라시(자금 투입 → 상대 평판·기업가치·주식·매출 타격, 속보 전광판 송출) · 🧲 핵심 인재 빼돌리기/파업 선동(상대 매출 하락 + 내 회사 인재·보너스) · 🚧 거래처·물류 봉쇄(상대 원가·수익률 하락 + 고객 흡수) · 💣 건물 알박기·강제 경매(헐값 매입 압박, 상대는 방어비용 or 헐값 매각). 친구 월드 ⚔️ 공작 탭과 📱 내 폰 → 🌐 온라인 친구의 🎯 전쟁 공작에서 실행하세요.','gold');
+    try{ save(true); }catch(e){}
+  }
+}catch(e){}
 
 /* 주가 대량 매매 → 방 전체 시세 영향 */
 function mp2TradeNews(sid,side,amt,imp){
@@ -36534,6 +37169,10 @@ if(typeof globalThis!=='undefined'){
     phOnline:phOnline, mp2RaidOpen:mp2RaidOpen, mp2RaidSend:mp2RaidSend, mp2RaidDefend:mp2RaidDefend, mp2RaidResolve:mp2RaidResolve,
     mp2HireOpen:mp2HireOpen, mp2HireSend:mp2HireSend, mp2HireAnswer:mp2HireAnswer, mp2StaffAct:mp2StaffAct, mp2Payroll:mp2Payroll,
     mp2GiftOpen:mp2GiftOpen, mp2GiftGo:mp2GiftGo, mp2RaidInList:mp2RaidInList, mp2RaidOutList:mp2RaidOutList, mp2StaffList:mp2StaffList,
+    mp2WarOpen:mp2WarOpen, mp2WarCompose:mp2WarCompose, mp2WarSend:mp2WarSend, mp2WarIn:mp2WarIn, mp2WarDefend:mp2WarDefend,
+    mp2WarResolve:mp2WarResolve, mp2WarResIn:mp2WarResIn, mp2WarInList:mp2WarInList, mp2WarOutList:mp2WarOutList, mp2WarPanel:mp2WarPanel,
+    mp2WarCost:mp2WarCost, mp2WarOffer:mp2WarOffer, mp2WarGrabPrice:mp2WarGrabPrice, mp2WarAssetTake:mp2WarAssetTake, mp2WarAssets:mp2WarAssets, mp2WarAssetOut:mp2WarAssetOut, mp2WarBizCut:mp2WarBizCut, mp2WarStockCrash:mp2WarStockCrash, mp2WarTakeStaff:mp2WarTakeStaff, mp2WarStaffAdd:mp2WarStaffAdd, mp2WarHeadline:mp2WarHeadline,
+    mp2CollectIn:mp2CollectIn, mp2SeizeMine:mp2SeizeMine, MP2_WAR:MP2_WAR,
     mp2Peer:mp2Peer, mp2Others:mp2Others, mp2SharedAdopt:mp2SharedAdopt, mp2Lww:mp2Lww, mp2AssetIn:mp2AssetIn, propDef:propDef,
     v32:true, APP_VER:APP_VER, HATS:HATS, GLASSES:GLASSES, SHOES:SHOES, FIT_SETS:FIT_SETS, CODEX_TITLES:CODEX_TITLES,
     HOUSES:HOUSES, CARS:CARS, STYLES:STYLES,
